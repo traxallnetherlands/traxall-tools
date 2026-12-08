@@ -30,7 +30,7 @@ const tools = [
   { title: 'BTW-correctie', description: 'Bereken en controleer btw-correcties.', icon: 'calculator', color: 'blue', url: 'https://traxallnetherlands.github.io/btw-correctie/' },
   { title: 'Contractwijziging Matrixcontrole', description: 'Vergelijk contractwijzigingen met de matrix.', icon: 'grid', color: 'orange', url: 'https://traxallnetherlands.github.io/contractwijziging-matrixcontrole/' },
   { title: 'Update kilometerstanden', description: 'Controleer kilometerstanden en bijbehorende fleet-data.', icon: 'car', color: 'blue', url: 'https://traxallnetherlands.github.io/update-kilometerstanden/' },
-  { title: 'Handleidingen', description: 'Bekijk uitleg en handleidingen voor de TraXall-tools.', icon: 'folder', color: 'orange', url: 'https://traxallnetherlands.github.io/handleidingen/' },
+  { title: 'Handleidingen', description: 'Bekijk uitleg en handleidingen voor de TraXall-tools.', icon: 'folder', color: 'orange', url: 'https://traxallnetherlands.github.io/handleidingen/', newTab: true },
 ]
 
 function App() {
@@ -46,7 +46,7 @@ function App() {
         <section className="tools-section" aria-label="TraXall-tools">
           <div className="tool-grid">
             {tools.map((tool) => (
-              <a className={`tool-card ${tool.color}`} key={tool.title} href={tool.url}>
+              <a className={`tool-card ${tool.color}`} key={tool.title} href={tool.url} target={tool.newTab ? '_blank' : undefined} rel={tool.newTab ? 'noopener noreferrer' : undefined}>
                 <div className="card-top">
                   <div className="tool-icon"><Icon name={tool.icon} size={27} /></div>
                 </div>
