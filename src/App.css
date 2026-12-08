@@ -1,0 +1,112 @@
+.app-shell {
+  min-height: 100vh;
+  background: #f5f7fa;
+  color: #12243a;
+}
+
+.topbar {
+  height: 66px;
+  padding: 0 4%;
+  display: flex;
+  align-items: center;
+  background: #fff;
+  border-bottom: 1px solid #e7ebf0;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+}
+
+.brand-logo {
+  display: block;
+  width: 120px;
+  height: auto;
+}
+
+main {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 24px 28px 40px;
+}
+
+.tool-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.tool-card {
+  min-height: 174px;
+  padding: 15px;
+  border: 1px solid #e7ebf0;
+  border-radius: 10px;
+  background: #fff;
+  color: #12243a;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  text-decoration: none;
+  box-shadow: 0 3px 12px rgba(18, 36, 58, .03);
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+
+.tool-card:hover {
+  transform: translateY(-3px);
+  border-color: #ccd5df;
+  box-shadow: 0 12px 24px rgba(18, 36, 58, .09);
+}
+
+.tool-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+}
+
+.tool-card.orange .tool-icon { color: #df6514; background: #fff0e5; }
+.tool-card.blue .tool-icon { color: #1d5b96; background: #edf4fb; }
+
+.tool-card h2 {
+  margin: 12px 0 5px;
+  font-size: 15px;
+  letter-spacing: -.2px;
+}
+
+.tool-card p {
+  min-height: 38px;
+  margin: 0;
+  color: #7c8998;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.open-link {
+  margin-top: auto;
+  padding-top: 9px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #12355f;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.tool-card.orange .open-link { color: #df6514; }
+
+@media (max-width: 900px) {
+  .tool-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 620px) {
+  .topbar { height: 68px; padding: 0 18px; }
+  .brand-logo { width: 118px; }
+  main { padding: 18px 16px 32px; }
+  .tool-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tool-card { min-height: 168px; padding: 13px; }
+}
+
+@media (max-width: 420px) {
+  .tool-grid { grid-template-columns: 1fr; }
+}
