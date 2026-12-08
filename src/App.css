@@ -5,10 +5,11 @@
 }
 
 .topbar {
-  height: 66px;
+  height: 166px;
   padding: 0 4%;
   display: flex;
   align-items: center;
+  justify-content: center;
   background: #fff;
   border-bottom: 1px solid #e7ebf0;
 }
@@ -20,7 +21,7 @@
 
 .brand-logo {
   display: block;
-  width: 120px;
+  width: 300px;
   height: auto;
 }
 
@@ -100,8 +101,8 @@ main {
 }
 
 @media (max-width: 620px) {
-  .topbar { height: 68px; padding: 0 18px; }
-  .brand-logo { width: 118px; }
+  .topbar { height: 170px; padding: 0 18px; }
+  .brand-logo { width: min(295px, calc(100vw - 36px)); }
   main { padding: 18px 16px 32px; }
   .tool-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tool-card { min-height: 168px; padding: 13px; }
