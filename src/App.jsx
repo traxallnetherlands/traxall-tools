@@ -46,7 +46,7 @@ function App() {
         <section className="tools-section" aria-label="TraXall-tools">
           <div className="tool-grid">
             {tools.map((tool) => (
-              <a className={`tool-card ${tool.color}`} key={tool.title} href={tool.url} target="_blank" rel="noopener noreferrer">
+              <a className={`tool-card ${tool.color}`} key={tool.title} href={tool.url}>
                 <div className="card-top">
                   <div className="tool-icon"><Icon name={tool.icon} size={27} /></div>
                 </div>
