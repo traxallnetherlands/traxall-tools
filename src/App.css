@@ -1,12 +1,12 @@
 .app-shell {
   min-height: 100vh;
-  background: #f5f7fa;
+  background: #f3f6fa;
   color: #12243a;
 }
 
 .topbar {
-  height: 166px;
-  padding: 0 4%;
+  min-height: 132px;
+  padding: 18px 4%;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -14,14 +14,10 @@
   border-bottom: 1px solid #e7ebf0;
 }
 
-.brand {
-  display: flex;
-  align-items: center;
-}
-
 .brand-logo {
   display: block;
   width: 300px;
+  max-width: 100%;
   height: auto;
 }
 
@@ -33,81 +29,93 @@ main {
 
 .tool-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
 
 .tool-card {
-  min-height: 174px;
-  padding: 15px;
-  border: 1px solid #e7ebf0;
-  border-radius: 10px;
+  min-height: 154px;
+  padding: 16px;
+  border: 1px solid #e0e6ed;
+  border-radius: 11px;
   background: #fff;
   color: #12243a;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  align-items: center;
+  gap: 15px;
   text-align: left;
   text-decoration: none;
-  box-shadow: 0 3px 12px rgba(18, 36, 58, .03);
+  box-shadow: 0 3px 12px rgba(18, 36, 58, .04);
   transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
 }
 
 .tool-card:hover {
-  transform: translateY(-3px);
-  border-color: #ccd5df;
-  box-shadow: 0 12px 24px rgba(18, 36, 58, .09);
+  transform: translateY(-2px);
+  border-color: #cbd6e2;
+  box-shadow: 0 9px 20px rgba(18, 36, 58, .09);
+}
+
+.tool-card:focus-visible {
+  outline: 3px solid rgba(247, 147, 30, .45);
+  outline-offset: 3px;
 }
 
 .tool-icon {
-  width: 42px;
-  height: 42px;
-  border-radius: 9px;
-  display: grid;
-  place-items: center;
+  display: block;
+  width: 96px;
+  height: 96px;
+  object-fit: contain;
 }
 
-.tool-card.orange .tool-icon { color: #df6514; background: #fff0e5; }
-.tool-card.blue .tool-icon { color: #1d5b96; background: #edf4fb; }
-
-.tool-card h2 {
-  margin: 12px 0 5px;
-  font-size: 15px;
-  letter-spacing: -.2px;
+.card-copy h2 {
+  margin: 0 0 7px;
+  color: #09284d;
+  font-size: 18px;
+  line-height: 1.15;
+  letter-spacing: -.25px;
 }
 
-.tool-card p {
-  min-height: 38px;
+.card-copy p {
   margin: 0;
-  color: #7c8998;
-  font-size: 12px;
-  line-height: 1.45;
+  color: #394b60;
+  font-size: 14px;
+  line-height: 1.4;
 }
 
-.open-link {
-  margin-top: auto;
-  padding-top: 9px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  color: #12355f;
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.tool-card.orange .open-link { color: #df6514; }
-
-@media (max-width: 900px) {
-  .tool-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 980px) {
+  .tool-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 620px) {
-  .topbar { height: 170px; padding: 0 18px; }
-  .brand-logo { width: min(295px, calc(100vw - 36px)); }
-  main { padding: 18px 16px 32px; }
-  .tool-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .tool-card { min-height: 168px; padding: 13px; }
-}
+  .topbar {
+    min-height: 118px;
+    padding: 16px 18px;
+  }
 
-@media (max-width: 420px) {
-  .tool-grid { grid-template-columns: 1fr; }
+  .brand-logo {
+    width: min(300px, calc(100vw - 36px));
+  }
+
+  main {
+    padding: 18px 16px 32px;
+  }
+
+  .tool-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .tool-card {
+    min-height: 142px;
+    grid-template-columns: 88px minmax(0, 1fr);
+    gap: 12px;
+    padding: 13px;
+  }
+
+  .tool-icon {
+    width: 88px;
+    height: 88px;
+  }
 }
