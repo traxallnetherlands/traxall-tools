@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Update kilometerstanden</title>
+<link rel="icon" href="logo-traxall.png">
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+<style>
+:root{--blue:#213153;--blue-dark:#18243d;--soft:#f8faff;--line:#cfd6e4;--green:#16875d;--orange:#f59e0b;--red:#b42318;--ink:#202633}
+*{box-sizing:border-box}html,body{min-height:100%;margin:0;font-family:Arial,sans-serif;color:var(--ink);background:#f5f7fa}body{padding:30px 20px}.wrapper{display:flex;flex-direction:column;gap:20px;width:100%;max-width:1400px;margin:auto}.box,.card{padding:20px;background:#fff;border-radius:10px;box-shadow:2px 2px 10px #0003;text-align:center}.brand{display:grid;grid-template-columns:220px 1fr 220px;align-items:center;gap:20px}.brand img{max-width:200px;max-height:90px;object-fit:contain}.brand-spacer{width:200px}h1,h2{margin:0;color:var(--blue)}h1{text-align:center;font-size:28px}.content-wrap{width:100%;max-width:960px;margin:0 auto}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:stretch}.card{display:flex;height:455px;flex-direction:column;gap:12px;min-width:0}.card h2{font-size:20px}label{color:var(--blue);font-size:13px;font-weight:bold}textarea{width:100%;height:255px;flex:0 0 255px;padding:12px;text-align:center;border:1px solid var(--line);border-radius:8px;resize:vertical;font:14px/1.5 Consolas,monospace}textarea:focus{outline:2px solid #f59e0b55;border-color:var(--orange)}.km-info{display:flex;height:124px;min-height:124px;padding:14px;align-items:center;justify-content:center;text-align:center;border:1px solid var(--line);border-radius:8px;background:var(--soft);color:#475467;font-size:13px;line-height:1.5}.fleet-area{display:grid;grid-template-columns:1.25fr .75fr;gap:12px;height:255px;align-items:stretch}.required{display:flex;height:255px;padding:14px;flex-direction:column;justify-content:center;text-align:center;border:1px solid var(--line);border-radius:8px;background:var(--soft);color:#475467;font-size:13px;line-height:1.45}.required strong{display:block;margin-bottom:2px;color:var(--blue)}.required span{display:block;text-align:center}.dropzone{display:flex;height:100%;min-height:255px;align-self:stretch;padding:18px;flex-direction:column;align-items:center;justify-content:center;text-align:center;border:2px dashed var(--line);border-radius:10px;background:var(--soft);cursor:pointer}.dropzone:hover,.dropzone.drag{border-color:var(--orange);background:#fff8e8;box-shadow:0 0 0 3px #f59e0b26,0 0 16px #f59e0b45}.dropzone strong{color:var(--blue);font-size:17px}.file-name{margin-top:12px;text-align:center;font-size:13px;font-weight:bold;word-break:break-word}input[type=file]{display:none}.actions{display:grid;grid-template-columns:1.25fr .75fr;gap:10px}button{width:100%;min-height:52px;padding:10px 14px;border:0;border-radius:8px;color:#fff;background:var(--blue);font-size:15px;font-weight:700;cursor:pointer}button:hover:not(:disabled){background:var(--blue-dark)}button:disabled{background:#c7cbd3;cursor:not-allowed}#process{display:flex;align-items:center;justify-content:center;gap:8px;background:var(--green)}#process:disabled{background:#c7cbd3;color:#fff;cursor:not-allowed}.button-text{display:inline-block;line-height:1.05}.excel-icon{display:inline-block;width:19px;height:19px;flex:0 0 19px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='3' fill='%23217346'/%3E%3Cpath fill='white' d='M5 5h7v14H5zm8 2h6v2h-6zm0 4h6v2h-6zm0 4h6v2h-6zM7 8l1.4 2.5L9.8 8h1.7l-2.2 4 2.3 4H9.9l-1.5-2.6L6.9 16H5.2l2.3-4-2.2-4z'/%3E%3C/svg%3E") center/contain no-repeat}#clear{color:var(--blue);background:var(--orange)}.progress{display:flex;height:58px;flex:0 0 58px;padding:10px 14px;flex-direction:column;justify-content:center;border:1px solid var(--line);border-radius:8px;background:#fff;visibility:hidden}.progress.show{visibility:visible}.progress.success{visibility:visible;color:#0d6745;background:#e9f8f1;border-color:#b9e7d3}.progress.success .track{display:none}.progress.success .progress-text{margin:0;text-align:center;font-weight:bold}.progress-text{margin-bottom:6px;color:#555;font-size:12px}.track{height:9px;overflow:hidden;background:#e4e8ef;border-radius:10px}.bar{width:0;height:100%;background:var(--blue);transition:width .2s}.supplier-guide{width:100%;max-width:960px;margin:0 auto}.supplier-content{display:grid;max-height:0;gap:10px;overflow:hidden;opacity:0;transition:max-height .5s ease,opacity .25s ease,padding .35s ease;padding:0}.supplier-content.open{max-height:10000px;opacity:1;padding-top:14px;padding-bottom:6px}.supplier-row{display:grid;grid-template-columns:220px 95px 54px minmax(0,1fr);grid-template-rows:auto auto;gap:10px;align-items:start}.supplier-name,.supplier-portal,.supplier-detail-toggle,.supplier-detail{border:1px solid var(--line);border-radius:8px;box-shadow:1px 1px 6px #0002}.supplier-name,.supplier-portal,.supplier-detail-toggle{grid-row:1;height:54px;min-height:54px;max-height:54px}.supplier-name{grid-column:1;display:flex;padding:10px 14px;align-items:center;justify-content:center;background:#fff;color:var(--blue);font-weight:700;text-align:center}.supplier-portal{grid-column:2;display:flex;align-items:center;justify-content:center;background:#4b5563;color:#e5e7eb;text-decoration:none;font-weight:700}.supplier-portal:hover{background:#374151;color:#f3f4f6}.supplier-portal.disabled{background:#5f6875;color:#d1d5db;cursor:not-allowed;pointer-events:none}.supplier-detail-toggle{grid-column:3;display:flex;width:54px;min-width:54px;padding:0;align-items:center;justify-content:center;background:#ffd08a;color:#c65911;font-size:24px}.supplier-detail-toggle:hover,.supplier-detail-toggle:hover:not(:disabled){background:#ffc266 !important;color:#a94708 !important}.supplier-detail-toggle.open{background:#ffc266;color:#a94708}.supplier-detail-toggle span{display:inline-block;transition:transform .25s}.supplier-detail-toggle.open span{transform:rotate(180deg)}.supplier-detail{display:none;grid-column:4;min-height:78px;padding:16px;align-items:center;justify-content:center;background:#fff;color:var(--blue);text-align:center;line-height:1.5;white-space:pre-wrap;overflow:visible}.supplier-detail.show{display:flex;flex-direction:column}.supplier-detail.navigation-detail{grid-row:1}.supplier-detail.columns-detail{grid-row:2}.supplier-detail strong{display:block;margin-bottom:7px;color:var(--blue)}.manual{width:100%;max-width:960px;margin:0 auto}.manual-toggle{display:grid;width:100%;min-height:58px;padding:12px 18px;grid-template-columns:48px 1fr 48px;align-items:center;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--blue);box-shadow:2px 2px 10px #0003;font-size:16px;font-weight:700;cursor:pointer}.manual-toggle:hover,.manual-toggle:hover:not(:disabled){background:#fff4de !important;color:#213153 !important}.manual-arrow{display:flex;align-items:center;justify-content:center;font-size:25px;line-height:1;height:100%;transition:transform .25s}.manual-arrow:first-child{text-align:left}.manual-arrow:last-child{text-align:right}.manual-toggle.open .manual-arrow{transform:rotate(180deg)}.manual-content{display:grid;max-height:0;gap:14px;overflow:hidden;opacity:0;transition:max-height .45s ease,opacity .25s ease,padding .35s ease;padding:0}.manual-content.open{max-height:2400px;opacity:1;padding-top:14px;padding-bottom:6px}.manual-step{display:grid;width:100%;grid-template-columns:minmax(260px,38%) minmax(0,62%);overflow:hidden;border:1px solid var(--line);border-radius:10px;background:#fff;box-shadow:2px 2px 10px #0003}.manual-text{display:flex;min-height:230px;padding:24px;align-items:center;justify-content:center;text-align:left;color:var(--blue);font-size:15px;line-height:1.55}.manual-text>div{width:100%}.manual-text ol{margin:0;padding-left:24px}.manual-text li{margin:7px 0}.manual-image{display:flex;min-height:230px;padding:14px;align-items:center;justify-content:center;border-left:1px solid var(--line);background:var(--soft)}.manual-image img{display:block;width:100%;height:auto;max-height:520px;object-fit:contain;border-radius:6px}.manual-image img[data-failed=true]{display:none}@media(max-width:850px){.content-wrap{max-width:100%}.grid{grid-template-columns:1fr}.supplier-row{grid-template-columns:1fr 90px 54px;grid-template-rows:54px auto auto}.supplier-detail{grid-column:1/-1}.supplier-detail.navigation-detail{grid-row:2}.supplier-detail.columns-detail{grid-row:3}.manual-step{grid-template-columns:1fr}.manual-image{border-left:0;border-top:1px solid var(--line)}}@media(max-width:650px){body{padding:15px 10px}.brand{grid-template-columns:1fr;justify-items:center}.brand-spacer{display:none}.fleet-area,.actions{grid-template-columns:1fr}.card{height:auto}.fleet-area{height:auto}.required,.dropzone{height:255px}.km-info{height:auto;min-height:124px}}
+
+.tools-back-link{justify-self:end;color:#213153;text-decoration:none;font-size:14px;font-weight:700;white-space:nowrap}.tools-back-link:hover{text-decoration:underline;color:#18243d}.tools-back-link:focus-visible{outline:2px solid #f59e0b;outline-offset:4px;border-radius:3px}
+@media(max-width:650px){.tools-back-link{justify-self:center;white-space:normal;text-align:center}}
+</style>
+</head>
+<body><div class="wrapper">
+<section class="box brand"><img src="logo-traxall.png" alt="TraXall"><h1>Update kilometerstanden</h1><a class="tools-back-link" href="https://traxallnetherlands.github.io/traxall-tools/">&lt; Terug naar TraXall Tools</a></section>
+<div class="content-wrap"><section class="grid">
+ <section class="card"><h2>Kilometerstanden</h2><textarea id="kmInput" placeholder="Kenteken - Kilometerstand - Datum"></textarea><div class="km-info"><div>Zet je brondata in Excel op volgorde:<br><strong>Kenteken - Kilometerstand - Datum</strong><br>en plak de 3 kolommen samen naar dit veld.<br>Streepjes, spaties etc. worden uit de resultaten gefilterd.<br>Kolomnamen zijn niet belangrijk.</div></div></section>
+ <section class="card"><h2>Fleet-data</h2><div class="fleet-area"><label class="dropzone" id="dropzone" for="vehicleFile"><strong>Lijst voertuigen upload</strong><span class="file-name" id="fileName">Nog geen bestand geselecteerd</span></label><div class="required"><strong>Verplichte kolommen:</strong><span>Fournisseur</span><span>Immatriculation</span><span>Km contrat</span><span>Durée contrat</span><span>Km véh.</span><span>Date relevé</span><span>Etat</span><span>Etat depuis le</span><span>Financement</span><span>Date début contrat</span><span>Powertrain</span></div></div><input id="vehicleFile" type="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"><div class="actions"><button id="process" disabled><span class="excel-icon" aria-hidden="true"></span><span class="button-text">Exporteren<br>naar Excel</span></button><button id="clear">Wissen</button></div><div id="progress" class="progress"><div id="progressText" class="progress-text"></div><div class="track"><div id="bar" class="bar"></div></div></div></section>
+</section></div>
+<section class="supplier-guide">
+ <button type="button" class="manual-toggle" id="supplierGuideToggle" aria-expanded="false" aria-controls="supplierGuideContent"><span class="manual-arrow">⌄</span><span>Handleiding leveranciersportals</span><span class="manual-arrow">⌄</span></button>
+ <div class="supplier-content" id="supplierGuideContent"></div>
+</section>
+<section class="manual">
+ <button type="button" class="manual-toggle" id="manualToggle" aria-expanded="false" aria-controls="manualContent"><span class="manual-arrow">⌄</span><span>Handleiding update kilometerstanden Trax-It</span><span class="manual-arrow">⌄</span></button>
+ <div class="manual-content" id="manualContent">
+  <article class="manual-step"><div class="manual-text"><strong>Ga in Trax-It naar PARAMETERS &gt; IMPORT DATABASE</strong></div><div class="manual-image"><img src="handleiding-kmstanden-1.png" alt="Handleiding stap 1"></div></article>
+  <article class="manual-step"><div class="manual-text"><strong>Selecteer je klant in de dropdown en druk op KILOMÉTRAGES</strong></div><div class="manual-image"><img src="handleiding-kmstanden-2.png" alt="Handleiding stap 2"></div></article>
+  <article class="manual-step"><div class="manual-text"><div><strong><ol><li>Plak hier je data uit Template upload van het Excel-bestand (met of zonder kolomnamen).</li><li>Druk op Vérifier</li><li>Druk op Pré-visualisation en controleer of het aantal gelezen regels klopt</li><li>Druk op Intégrer om de kilometerstanden te uploaden.</li></ol><p>Controleer hierna handmatig op een willekeurig kenteken of de upload is geslaagd.</p></strong></div></div><div class="manual-image"><img src="handleiding-kmstanden-3.png" alt="Handleiding stap 3"></div></article>
+ </div>
+</section>
+</div>
+<script>
+const $=id=>document.getElementById(id);let selectedFile=null;
+const supplierPortals = [// A-Point Lease
+  {
+    leverancier: "A-Point Lease",
+    url: "https://iris.vwpfs.eu/auth/realms/b2b/protocol/openid-connect/auth?state=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdGlkIjoiT0h1Rnh2Rmh2bjdIcThpdS15Q2E3QzZxbnJkenE0Q0M0WTB2SVBTY3dlcyIsImlhdCI6MTc4NTgzMjQxOCwiZXhwIjoxNzg2NDM3MjE4fQ.mimUZ7wAkpOAk5l6X4yoA11YVXxyEwsGIAxFlZ_yDXo&scope=openid+profile+email&redirect_uri=https%3A%2F%2Flvboxlscuv9d14e.de.qlikcloud.com%2Flogin%2Fcallback&nonce=ldrL827EhwkUTmrJGrk39InX3CHKQ6glDF_IM2fXVgo&code_challenge=igMcFZKR4WckJSVrjYNEuUlHvmH4MAJllKk5EMAatE0&code_challenge_method=S256&client_id=qlikcloud&response_type=code",
+    navigatie: "Rapportageportaal (Qlik Cloud) > Fleetinformatie > Operationeel > Voertuiggegevens > Rechtsklik op data-veld en Downloaden > Downloaden",
+    kolommen: "Kenteken, Huidige kmstand o.b.v. werkelijk km en de datum van vandaag gebruiken in de upload",
+    portalStatus: ""
+  },
+// AA Lease
+  {
+    leverancier: "AA Lease",
+    url: "https://dashboard.aalease.nl/Identity/Account/Login?ReturnUrl=%2F",
+    navigatie: "NNB",
+    kolommen: "NNB",
+    portalStatus: ""
+  },
+// Alphabet
+  {
+    leverancier: "Alphabet",
+    url: "https://customer.bmwgroup.com/oneid/#/login?scope=authenticate_user%20openid&state=_RUFbpzF75JEhY-Dhu9iCwUEyS15Ys_5cRgXLE1ne0Y.i7bb2bQWpLI.kjiyXMU0RUy1oSjNqgpvrA.eyJydSI6Imh0dHBzOi8vMzYwZnAuYWxwaGFiZXQuY29tL3BvcnRhbC1hcHAvbG9naW4vc3NvLXJldHVybi8iLCJydCI6ImNvZGUiLCJzdCI6ImIyNURObVJrTFhsQ1lUbDJMbWRPWVVWQlNuTlVVMUpIIn0&response_type=code&nonce=QycTh1uTCmz_u0jdkCD4mg&client=alphabetiam&brand=alphabet&country=NL&language=nl&redirect_uri=https%253A%252F%252Fauth.alphabet.com%252Fauth%252Frealms%252Finternet-c2b%252Fbroker%252Fgcdm%252Fendpoint",
+    navigatie: "Fleet Reporting > 3 strepen naast Dashboard > Rapporten > Brandstofoverzicht > Rapport Filters > Datum - Jaar (huidig jaar) > Datum - Maand (afgelopen 2 maanden) > Excel Downloaden OF Kilometers rijdende contracten > Rapport velden > Voertuig > Kilometerstand > Datum km.stand (laatst betrouwbaar) aan vinken en Kilometerstand (laatst betrouwbaar) aanvinken > Excel downloaden",
+    kolommen: "Brandstofoverzicht: License Plate, Refueling Date, Odometer Reading (Request Date) OF Kilometers rijdende contracten: License Plate, Odometer Reading (Latest Reliable) en Odometer Reading Date (Latest Reliable)",
+    portalStatus: ""
+  },
+// Arval
+  {
+    leverancier: "Arval",
+    url: "https://www.myarval.com/MyArvalWebTheme/LoginEntry.aspx?OriginalURL=https://www.myarval.com/ArvalSmartExperience/Fleet.aspx",
+    navigatie: "Select Role > My Fleet Status > Rapportages > Tankingen",
+    kolommen: "Kenteken, Factuurdatum, Kmstand OF Geschatte kmstand (indien er weinig kmstanden zijn ingevuld)",
+    portalStatus: ""
+  },
+// Athlon
+  {
+    leverancier: "Athlon",
+    url: "https://login.athlon.com/auth/realms/athlon/protocol/openid-connect/auth?client_id=MyAthlon-public&redirect_uri=https%3A%2F%2Fmy.athlon.com%2F&state=281894e6-a9d0-4e90-9d72-e43ea8608e31&response_mode=query&response_type=code&scope=openid&nonce=9c39a230-1505-4d80-a67f-bd4f8049c9f1&code_challenge=7RYCzbaFOo-1XC1jkLeLcg3WBRRhOXRiIJyqfgGKH9s&code_challenge_method=S256",
+    navigatie: "Rapportage > Mijn wagenpark algemeen > Rijdend (x2) > . . . Rechtsboven data-veld > Downloaden als Gegevens",
+    kolommen: "Kenteken, Gerapporteerde kilometerstand en Datum kilometerstand OF Geschatte kilometerstand (huidig) en de datum van vandaag gebruiken in de upload",
+    portalStatus: ""
+  },
+// AVITAS Autolease B.V.
+  {
+    leverancier: "AVITAS Autolease B.V.",
+    url: "",
+    navigatie: "NNB",
+    kolommen: "NNB",
+    portalStatus: "NNB"
+  },
+// Ayvens
+  {
+    leverancier: "Ayvens",
+    url: "https://fleetmanager.ayvens.nl/mw2/user/login.xhtml",
+    navigatie: "Rapportages > Rapporten >Tankbeurten OF Kilometrageafwijkingen",
+    kolommen: "Kenteken, Datum. Afstand OF Kenteken, Laatst bekende kilometerstand en Datum laatst bekende kilometerstand",
+    portalStatus: ""
+  },
+// Ayvens (ex-Leaseplan)
+  {
+    leverancier: "Ayvens (ex-Leaseplan)",
+    url: "https://auth.leaseplan.com/u/login/identifier?state=hqFo2SBqNUJjVTVuNWFXV2c2M3E2YUxDeHRMeVdUd2tKcHotS6Fur3VuaXZlcnNhbC1sb2dpbqN0aWTZIFM2WlZzNjRpbE9ucERuNWxYaUVnWjJkU1hpTWxxRWdZo2NpZNkgZW51MWpPaTFlUmhtcWdvT3R6UWlJazA4ZlVjeEJYajClb3JnaWS0b3JnX3B5Z1pITjhwNHcyN3k3T3anb3JnbmFtZaZheXZlbnM",
+    navigatie: "Vaste rapporten > Brandstof-en laadtransacties OF Huidig wagenpark",
+    kolommen: "Kenteken, Transactiedatum en Km-stand bij tanking OF bij Huidig wagenpark: Kenteken, Laatste bekende km-stand en Datum laatste km-stand",
+    portalStatus: ""
+  },
+// Hiltermann Lease
+  {
+    leverancier: "Hiltermann Lease",
+    url: "https://fleetdisk.amw.autodisk.nl/auth?clt=hiltermannlease",
+    navigatie: "Kilometerstanden",
+    kolommen: "Kenteken, Kilometerstand en Controle datum",
+    portalStatus: ""
+  },
+// J&T
+  {
+    leverancier: "J&T",
+    url: "https://fleetdisk.amw.autodisk.nl/auth?clt=jent",
+    navigatie: "Kilometerstanden",
+    kolommen: "Kenteken, Kilometerstand en Controle datum",
+    portalStatus: ""
+  },
+// MHC Mobility
+  {
+    leverancier: "MHC Mobility",
+    url: "https://www.mijnwagenpark.nl/Authentication/Login",
+    navigatie: "Menu > Contracten > Kmstanden",
+    kolommen: "Kenteken, Laatste kilometerstand en Datum laatste stand",
+    portalStatus: ""
+  },
+// MTC
+  {
+    leverancier: "MTC",
+    url: "https://pms.mtc.nl/pls/apx/f?p=115:LOGIN",
+    navigatie: "Rapportage > Overzicht > Uitvoeren (duurt soms heel lang). Kan zijn dat resultaat te groot is en naar Rapportage > Brievenbus wordt gestuurd.",
+    kolommen: "Kenteken, Datum transactie en Kilomerstand",
+    portalStatus: ""
+  },
+// Multilease
+  {
+    leverancier: "Multilease",
+    url: "https://fleetdisk.amw.autodisk.nl/auth?clt=multilease",
+    navigatie: "Kilometerstanden",
+    kolommen: "Kenteken, Kilometerstand en Controle datum",
+    portalStatus: ""
+  },
+// Oostendorp Lease
+  {
+    leverancier: "Oostendorp Lease",
+    url: "https://fleetdisk.amw.autodisk.nl/auth?clt=oostendorp",
+    navigatie: "Kilometerstanden",
+    kolommen: "Kenteken, Kilometerstand en Controle datum",
+    portalStatus: ""
+  },
+// Pon Center Lease
+  {
+    leverancier: "Pon Center Lease",
+    url: "https://iris.vwpfs.eu/auth/realms/b2b/protocol/openid-connect/auth?state=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdGlkIjoiT0h1Rnh2Rmh2bjdIcThpdS15Q2E3QzZxbnJkenE0Q0M0WTB2SVBTY3dlcyIsImlhdCI6MTc4NTgzMjQxOCwiZXhwIjoxNzg2NDM3MjE4fQ.mimUZ7wAkpOAk5l6X4yoA11YVXxyEwsGIAxFlZ_yDXo&scope=openid+profile+email&redirect_uri=https%3A%2F%2Flvboxlscuv9d14e.de.qlikcloud.com%2Flogin%2Fcallback&nonce=ldrL827EhwkUTmrJGrk39InX3CHKQ6glDF_IM2fXVgo&code_challenge=igMcFZKR4WckJSVrjYNEuUlHvmH4MAJllKk5EMAatE0&code_challenge_method=S256&client_id=qlikcloud&response_type=code",
+    navigatie: "Rapportageportaal (Qlik Cloud) > Fleetinformatie > Operationeel > Voertuiggegevens > Rechtsklik op data-veld en Downloaden > Downloaden",
+    kolommen: "Kenteken, Huidige kmstand o.b.v. werkelijk km en de datum van vandaag gebruiken in de upload",
+    portalStatus: ""
+  },
+// Rebel Lease
+  {
+    leverancier: "Rebel Lease",
+    url: "https://fleetdisk.amw.autodisk.nl/auth?clt=rebellease",
+    navigatie: "Kilometerstanden",
+    kolommen: "Kenteken, Kilometerstand en Controle datum",
+    portalStatus: ""
+  },
+// Shell FleetHub
+  {
+    leverancier: "Shell FleetHub",
+    url: "https://account.shell.com/authorize?redirect_uri=https%3A%2F%2Ffleethub.shell.com%2Fmfe%2Flogin&client_id=pbtcss7gsjsy64brt36j4fgxb6gyk8dn&response_type=code&state=%7B%22path%22%3A%22home%22%2C%22nonce%22%3A%22c6c20884-267f-4c2f-9262-bd519bd94343%22%7D&scope=openid&prompt=consent&access_type=offline&ui_locale=en-US",
+    navigatie: "(Nog niet bruikbaar ivm slechte koppeling kentekens) Selecteer entiteit > Rapporten > Overzicht downloaden > Downloadcentrum",
+    kolommen: "NVT",
+    portalStatus: ""
+  },
+// Udenhout
+  {
+    leverancier: "Udenhout",
+    url: "https://iris.vwpfs.eu/auth/realms/b2b/protocol/openid-connect/auth?state=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdGlkIjoiT0h1Rnh2Rmh2bjdIcThpdS15Q2E3QzZxbnJkenE0Q0M0WTB2SVBTY3dlcyIsImlhdCI6MTc4NTgzMjQxOCwiZXhwIjoxNzg2NDM3MjE4fQ.mimUZ7wAkpOAk5l6X4yoA11YVXxyEwsGIAxFlZ_yDXo&scope=openid+profile+email&redirect_uri=https%3A%2F%2Flvboxlscuv9d14e.de.qlikcloud.com%2Flogin%2Fcallback&nonce=ldrL827EhwkUTmrJGrk39InX3CHKQ6glDF_IM2fXVgo&code_challenge=igMcFZKR4WckJSVrjYNEuUlHvmH4MAJllKk5EMAatE0&code_challenge_method=S256&client_id=qlikcloud&response_type=code",
+    navigatie: "Rapportageportaal (Qlik Cloud) > Fleetinformatie > Operationeel > Voertuiggegevens > Rechtsklik op data-veld en Downloaden > Downloaden",
+    kolommen: "Kenteken, Huidige kmstand o.b.v. werkelijk km en de datum van vandaag gebruiken in de upload",
+    portalStatus: ""
+  },
+// Van Mossel
+  {
+    leverancier: "Van Mossel",
+    url: "https://iris.vwpfs.eu/auth/realms/b2b/protocol/openid-connect/auth?state=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdGlkIjoiT0h1Rnh2Rmh2bjdIcThpdS15Q2E3QzZxbnJkenE0Q0M0WTB2SVBTY3dlcyIsImlhdCI6MTc4NTgzMjQxOCwiZXhwIjoxNzg2NDM3MjE4fQ.mimUZ7wAkpOAk5l6X4yoA11YVXxyEwsGIAxFlZ_yDXo&scope=openid+profile+email&redirect_uri=https%3A%2F%2Flvboxlscuv9d14e.de.qlikcloud.com%2Flogin%2Fcallback&nonce=ldrL827EhwkUTmrJGrk39InX3CHKQ6glDF_IM2fXVgo&code_challenge=igMcFZKR4WckJSVrjYNEuUlHvmH4MAJllKk5EMAatE0&code_challenge_method=S256&client_id=qlikcloud&response_type=code",
+    navigatie: "Rapportageportaal (Qlik Cloud) > Fleetinformatie > Operationeel > Voertuiggegevens > Rechtsklik op data-veld en Downloaden > Downloaden",
+    kolommen: "Kenteken, Huidige kmstand o.b.v. werkelijk km en de datum van vandaag gebruiken in de upload",
+    portalStatus: ""
+  },
+// Volvo Car Lease
+  {
+    leverancier: "Volvo Car Lease",
+    url: "",
+    navigatie: "NNB",
+    kolommen: "NNB",
+    portalStatus: "NNB"
+  },
+// VWPFS
+  {
+    leverancier: "VWPFS",
+    url: "https://iris.vwpfs.eu/auth/realms/b2b/protocol/openid-connect/auth?state=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdGlkIjoiT0h1Rnh2Rmh2bjdIcThpdS15Q2E3QzZxbnJkenE0Q0M0WTB2SVBTY3dlcyIsImlhdCI6MTc4NTgzMjQxOCwiZXhwIjoxNzg2NDM3MjE4fQ.mimUZ7wAkpOAk5l6X4yoA11YVXxyEwsGIAxFlZ_yDXo&scope=openid+profile+email&redirect_uri=https%3A%2F%2Flvboxlscuv9d14e.de.qlikcloud.com%2Flogin%2Fcallback&nonce=ldrL827EhwkUTmrJGrk39InX3CHKQ6glDF_IM2fXVgo&code_challenge=igMcFZKR4WckJSVrjYNEuUlHvmH4MAJllKk5EMAatE0&code_challenge_method=S256&client_id=qlikcloud&response_type=code",
+    navigatie: "Rapportageportaal (Qlik Cloud) > Fleetinformatie > Operationeel > Voertuiggegevens > Rechtsklik op data-veld en Downloaden > Downloaden",
+    kolommen: "Kenteken, Huidige kmstand o.b.v. werkelijk km en de datum van vandaag gebruiken in de upload",
+    portalStatus: ""
+  },
+// WagenPlan
+  {
+    leverancier: "WagenPlan",
+    url: "",
+    navigatie: "NNB",
+    kolommen: "NNB",
+    portalStatus: "NNB"
+  },
+// Wealer
+  {
+    leverancier: "Wealer",
+    url: "https://iris.vwpfs.eu/auth/realms/b2b/protocol/openid-connect/auth?client_id=account&redirect_uri=https%3A%2F%2Firis.vwpfs.eu%2Fauth%2Frealms%2Fb2b%2Faccount%2Flogin-redirect%3Fpath%3Dapplications&state=0%2F9cf3c31d-308c-5951-16c6-2c5c941e9de4&response_type=code&scope=openid",
+    navigatie: "Rapportageportaal (Qlik Cloud) > Fleetinformatie > Operationeel > Voertuiggegevens > Rechtsklik op data-veld en Downloaden > Downloaden",
+    kolommen: "Kenteken, Huidige kmstand o.b.v. werkelijk km en de datum van vandaag gebruiken in de upload",
+    portalStatus: ""
+  },
+// XL Lease
+  {
+    leverancier: "XL Lease",
+    url: "https://iris.vwpfs.eu/auth/realms/b2b/protocol/openid-connect/auth?client_id=account&redirect_uri=https%3A%2F%2Firis.vwpfs.eu%2Fauth%2Frealms%2Fb2b%2Faccount%2Flogin-redirect%3Fpath%3Dapplications&state=0%2F9cf3c31d-308c-5951-16c6-2c5c941e9de4&response_type=code&scope=openid",
+    navigatie: "Rapportageportaal (Qlik Cloud) > Fleetinformatie > Operationeel > Voertuiggegevens > Rechtsklik op data-veld en Downloaden > Downloaden",
+    kolommen: "Kenteken, Huidige kmstand o.b.v. werkelijk km en de datum van vandaag gebruiken in de upload",
+    portalStatus: ""
+  },
+];
+const C={blue:'213153',green:'16875D',lightGreen:'C6EFCE',darkGreen:'006100',lightYellow:'FFEB9C',darkYellow:'9C6500',lightOrange:'FCE4D6',darkOrange:'C65911',lightRed:'FFC7CE',darkRed:'9C0006',white:'FFFFFF',line:'D9E1F2'};
+function setStatus(t,type='info'){if(type==='error'){const box=$('progress');box.classList.remove('success');box.classList.add('show');$('progressText').textContent=t;$('bar').style.width='0%'}else console.log(type+': '+t)}function prog(show,p=0,t=''){const box=$('progress');box.classList.remove('success');box.classList.toggle('show',show);$('bar').style.width=p+'%';$('progressText').textContent=t}function exportSuccess(){const box=$('progress');box.classList.add('show','success');$('progressText').textContent='Excel export gedownload';$('bar').style.width='100%'}
+function plate(v){return String(v??'').toUpperCase().replace(/[^A-Z0-9]/g,'')}
+function numberValue(v){if(typeof v==='number')return v;let s=String(v??'').trim();if(!s||s==='-')return NaN;s=s.replace(/\s/g,'');if(/^\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');else s=s.replace(',','.');return Number(s)}
+function makeLocalDate(y,m,d){
+    const date=new Date(y,m-1,d);
+    return date.getFullYear()===y&&date.getMonth()===m-1&&date.getDate()===d?date:null;
+  }
+  function parseDate(v){
+    if(v instanceof Date&&!isNaN(v))return makeLocalDate(v.getFullYear(),v.getMonth()+1,v.getDate());
+    if(typeof v==='number'&&v>20000&&v<80000){
+      const date=new Date(Date.UTC(1899,11,30)+Math.round(v)*86400000);
+      return makeLocalDate(date.getUTCFullYear(),date.getUTCMonth()+1,date.getUTCDate());
+    }
+    const s=String(v??'').trim();
+    if(!s)return null;
+    let m=s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})(?:\s+.*)?$/);
+    if(m){let y=Number(m[3]);if(y<100)y+=2000;return makeLocalDate(y,Number(m[2]),Number(m[1]));}
+    m=s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})(?:[T\s].*)?$/);
+    if(m)return makeLocalDate(Number(m[1]),Number(m[2]),Number(m[3]));
+    m=s.match(/^(\d{4})(\d{2})(\d{2})$/);
+    if(m)return makeLocalDate(Number(m[1]),Number(m[2]),Number(m[3]));
+    return null;
+  }
+  function key(s){return String(s??'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'')}
+function median(a){const s=[...a].sort((x,y)=>x-y),n=s.length;return n?s[Math.floor((n-1)/2)]:NaN}
+function parseKmInput(){const groups=new Map();let ignored=0;for(const line of $('kmInput').value.split(/\r?\n/)){if(!line.trim())continue;let c=line.split('\t');if(c.length<3)c=line.split(/[;,]/);const p=plate(c[0]),km=numberValue(c[1]),date=parseDate(c[2]);if(!p||/kenteken|immat|licenseplate/i.test(c[0]||'')){continue}if(!Number.isFinite(km)||km<100||km>280000||!date){ignored++;continue}if(!groups.has(p))groups.set(p,[]);groups.get(p).push({plate:p,km:Math.round(km),date})}const latest=new Map();for(const [p,rows] of groups){let accepted=rows;if(rows.length>=5){const vals=rows.map(r=>r.km),med=median(vals),mad=median(vals.map(v=>Math.abs(v-med))),limit=Math.max(10000,med*.5,mad*6);accepted=rows.filter(r=>Math.abs(r.km-med)<=limit);ignored+=rows.length-accepted.length}accepted.sort((a,b)=>b.date-a.date||b.km-a.km);if(accepted[0])latest.set(p,accepted[0])}return{latest,ignored}}
+async function readVehicles(file){const wb=new ExcelJS.Workbook();await wb.xlsx.load(await file.arrayBuffer());let best=null;wb.eachSheet(ws=>{for(let r=1;r<=Math.min(ws.rowCount,40);r++){const vals=ws.getRow(r).values.slice(1),ks=vals.map(key);if(ks.includes('immatriculation')&&ks.some(x=>x==='kmveh'||x==='kmvehicule')){best={ws,row:r,headers:vals};return}}});if(!best)throw new Error('Kolom Immatriculation niet gevonden. Controleer de kopregel van Lijst voertuigen.');const map={};best.headers.forEach((h,i)=>map[key(h)]=i+1);const aliases={plate:['immatriculation'],annual:['kmcontrat'],term:['dureecontrat'],currentKm:['kmveh','kmvehicule'],currentDate:['datereleve'],start:['datedebutcontrat'],status:['etat'],statusSince:['etatdepuisle'],finance:['financement'],powertrain:['powertrain'],supplier:['fournisseur']};const col={};for(const [n,arr] of Object.entries(aliases))col[n]=arr.map(a=>map[a]).find(Boolean);const required=['plate','currentKm','currentDate','status','statusSince','finance','supplier'];const missing=required.filter(n=>!col[n]);if(missing.length)throw new Error('Benodigde kolommen ontbreken: '+missing.join(', '));const out=[];for(let r=best.row+1;r<=best.ws.rowCount;r++){const get=n=>col[n]?best.ws.getRow(r).getCell(col[n]).value:'';const p=plate(get('plate'));if(!p)continue;out.push({plate:p,annual:numberValue(get('annual')),term:numberValue(get('term')),currentKm:numberValue(get('currentKm')),currentDate:parseDate(get('currentDate')),start:parseDate(get('start')),status:String(get('status')??'').trim(),statusSince:parseDate(get('statusSince')),finance:String(get('finance')??'').trim(),powertrain:String(get('powertrain')??'').trim(),supplier:String(get('supplier')??'').trim()})}return out}
+async function rdwDate(p){try{const u='https://opendata.rdw.nl/resource/m9d7-ebf2.json?$select=datum_eerste_toelating&$where=kenteken=%27'+encodeURIComponent(p)+'%27&$limit=1';const a=await (await fetch(u)).json();return a[0]?parseDate(a[0].datum_eerste_toelating):null}catch{return null}}
+function excelDate(d){return d instanceof Date&&!isNaN(d)?Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000)+25569:null}function days(a,b){return a&&b?Math.round((Date.UTC(a.getFullYear(),a.getMonth(),a.getDate())-Date.UTC(b.getFullYear(),b.getMonth(),b.getDate()))/86400000):null}function contractDeviation(km,readingDate,contractStart,firstAdmission,annual){
+  if(!Number.isFinite(km)||!readingDate||!contractStart||!Number.isFinite(annual)||annual<=0)return null;
+  const elapsedContract=days(readingDate,contractStart);
+  if(!Number.isFinite(elapsedContract)||elapsedContract<=0)return null;
+  let contractKm=km;
+  if(firstAdmission&&firstAdmission<contractStart){
+    const elapsedVehicle=days(readingDate,firstAdmission);
+    if(Number.isFinite(elapsedVehicle)&&elapsedVehicle>0)contractKm=km*(elapsedContract/elapsedVehicle);
+  }
+  const expectedKm=annual*(elapsedContract/365.25);
+  return expectedKm>0?(contractKm/expectedKm)-1:null;
+}
+function financeAllowed(v){return ['OL','OL LEG'].includes(String(v).trim().toUpperCase())}function activeAllowed(v){return ['ACTIEF','INLEVERPROCES BEZIG'].includes(String(v).trim().toUpperCase())}function excluded(v){return String(v.finance).trim().toUpperCase()==='STR'||String(v.status).trim().toUpperCase()==='INACTIEF'}
+function styleSheet(ws,widths,rightCols=[]){const right=new Set(rightCols);ws.views=[{state:'frozen',ySplit:1}];ws.autoFilter={from:{row:1,column:1},to:{row:Math.max(1,ws.rowCount),column:widths.length}};ws.getRow(1).height=30;ws.getRow(1).eachCell((c,col)=>{c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+C.blue}};c.font={bold:true,color:{argb:'FF'+C.white}};c.alignment={vertical:'middle',horizontal:'left'};c.border={bottom:{style:'thin',color:{argb:'FF'+C.line}}}});widths.forEach((w,i)=>ws.getColumn(i+1).width=w);for(let r=2;r<=ws.rowCount;r++)ws.getRow(r).eachCell((c,col)=>{c.alignment={vertical:'middle',horizontal:right.has(col)?'right':'left'};c.border={bottom:{style:'hair',color:{argb:'FFE7EBF2'}}}})}
+function cellColor(cell,kind){const x=kind==='g'?[C.lightGreen,C.darkGreen]:kind==='y'?[C.lightYellow,C.darkYellow]:kind==='o'?[C.lightOrange,C.darkOrange]:[C.lightRed,C.darkRed];cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+x[0]}};cell.font={bold:true,color:{argb:'FF'+x[1]}}}
+function dateAgeColor(cell,d){if(!d)return;const now=new Date(),months=(now-d)/(365.25/12*86400000);cellColor(cell,months<2?'g':months<3?'y':months<4?'o':'r')}
+async function buildExport(vehicles,kmData){
+  const eligible=vehicles.filter(v=>!excluded(v));
+  const matched=[],missing=[];
+  for(const v of eligible){
+    const n=kmData.latest.get(v.plate);
+
+const lowerThanCurrent =
+    n &&
+    Number.isFinite(v.currentKm) &&
+    n.km < v.currentKm;
+
+const olderThanCurrentDate =
+    n &&
+    v.currentDate &&
+    n.date &&
+    n.date < v.currentDate;
+
+const sameReading =
+    n &&
+    Number.isFinite(v.currentKm) &&
+    n.km === v.currentKm;
+
+if (
+    n &&
+    !lowerThanCurrent &&
+    !olderThanCurrentDate &&
+    !sameReading
+) {
+    matched.push({ v, n });
+} else if (
+    financeAllowed(v.finance) &&
+    activeAllowed(v.status)
+) {
+    missing.push({ v });
+}
+  }
+
+  const rdwRows=[...matched,...missing];
+  for(let i=0;i<rdwRows.length;i+=20){
+    await Promise.all(rdwRows.slice(i,i+20).map(async x=>x.first=await rdwDate(x.v.plate)));
+    prog(true,45+Math.round(35*(i+20)/Math.max(20,rdwRows.length)),`RDW-gegevens ophalen: ${Math.min(i+20,rdwRows.length)} van ${rdwRows.length}`);
+  }
+
+  const wb=new ExcelJS.Workbook();
+  wb.creator='TraXall';
+  wb.created=new Date();
+
+  const ws0=wb.addWorksheet('Kentekens zonder km-stand',{properties:{tabColor:{argb:'FFFFC7CE'}}});
+  const h0=['Kenteken','Nieuwe km-stand','Datum nieuwe km-stand','Powertrain','Financiering','Startdatum contract','Datum 1e toelating','Jaarkilometrage','Contractduur','Huidige km-stand','Datum huidige km-stand','Status','Status sinds','Leverancier','Verschil kilometers','Verschil dagen','Contractafwijking'];
+  ws0.addRow(h0);
+  missing.sort((a,b)=>(b.v.currentDate||0)-(a.v.currentDate||0));
+  missing.forEach(x=>{
+    const v=x.v;
+    const deviation=contractDeviation(v.currentKm,v.currentDate,v.start,x.first,v.annual);
+    ws0.addRow([v.plate,null,null,v.powertrain,v.finance,excelDate(v.start),excelDate(x.first),Number.isFinite(v.annual)?Math.round(v.annual):null,Number.isFinite(v.term)?Math.round(v.term):null,Number.isFinite(v.currentKm)?Math.round(v.currentKm):null,excelDate(v.currentDate),v.status,excelDate(v.statusSince),v.supplier,null,null,deviation]);
+  });
+  styleSheet(ws0,new Array(17).fill(12),[2,3,6,7,8,9,10,11,13,15,16,17]);
+  [2,8,9,10,15,16].forEach(c=>ws0.getColumn(c).numFmt='0');
+  [3,6,7,11,13].forEach(c=>ws0.getColumn(c).numFmt='dd-mm-yyyy');
+  ws0.getColumn(17).numFmt='0.0%';
+  [1,2,3].forEach(c=>{const cell=ws0.getRow(1).getCell(c);cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+C.green}};cell.font={bold:true,color:{argb:'FFFFFFFF'}};});
+  for(let r=2;r<=ws0.rowCount;r++)dateAgeColor(ws0.getCell(r,11),missing[r-2]?.v.currentDate);
+
+  matched.sort((a,b)=>(Number.isFinite(a.v.currentKm)?a.n.km-a.v.currentKm:Number.POSITIVE_INFINITY)-(Number.isFinite(b.v.currentKm)?b.n.km-b.v.currentKm:Number.POSITIVE_INFINITY));
+  const ws1=wb.addWorksheet('Kentekens met km-stand',{properties:{tabColor:{argb:'FFC6EFCE'}}});
+  const h1=['Kenteken','Nieuwe km-stand','Datum nieuwe km-stand','Powertrain','Financiering','Startdatum contract','Datum 1e toelating','Jaarkilometrage','Contractduur','Huidige km-stand','Datum huidige km-stand','Status','Status sinds','Leverancier','Verschil kilometers','Verschil dagen','Contractafwijking'];
+  ws1.addRow(h1);
+  matched.forEach(x=>{
+    const v=x.v,n=x.n;
+    const dk=Number.isFinite(v.currentKm)?Math.round(n.km-v.currentKm):null;
+    const dd=v.currentDate?days(n.date,v.currentDate):null;
+    const deviation=contractDeviation(n.km,n.date,v.start,x.first,v.annual);
+    ws1.addRow([v.plate,n.km,excelDate(n.date),v.powertrain,v.finance,excelDate(v.start),excelDate(x.first),Number.isFinite(v.annual)?Math.round(v.annual):null,Number.isFinite(v.term)?Math.round(v.term):null,Number.isFinite(v.currentKm)?Math.round(v.currentKm):null,excelDate(v.currentDate),v.status,excelDate(v.statusSince),v.supplier,dk,dd,deviation]);
+  });
+  styleSheet(ws1,new Array(17).fill(12),[2,3,6,7,8,9,10,11,13,15,16,17]);
+  [2,8,9,10,15,16].forEach(c=>ws1.getColumn(c).numFmt='0');
+  [3,6,7,11,13].forEach(c=>ws1.getColumn(c).numFmt='dd-mm-yyyy');
+  ws1.getColumn(17).numFmt='0.0%';
+  [1,2,3].forEach(c=>{const cell=ws1.getRow(1).getCell(c);cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+C.green}};cell.font={bold:true,color:{argb:'FFFFFFFF'}};});
+
+  const ws2=wb.addWorksheet('Template upload',{properties:{tabColor:{argb:'FF16875D'}}});
+  ws2.addRow(['immat','kilometrage','date','origine']);
+  if(ws2.rowCount<2)ws2.addRow(['','','','']);
+  ws2.getCell('D2').value='manuelle';
+  ws2.getCell('F3').value="Kopieer-Plak hier je data vanuit het vorige werkblad na controle en dubbelklik 'manuelle' door tot het eind. ";
+  ws2.getCell('F4').value="Kopieer-Plak hierna de kolommen in Trax-It (zie Handleiding in tool).";
+  ws2.getColumn(6).width=95;
+  styleSheet(ws2,[12,12,12,12],[2,3]);
+  ws2.getColumn(2).numFmt='0';
+  ws2.getColumn(3).numFmt='dd-mm-yyyy';
+  ws2.getRow(1).eachCell(c=>{c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+C.green}};c.font={bold:true,color:{argb:'FF'+C.white}}});
+
+  const buf=await wb.xlsx.writeBuffer();
+  const blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='Update_kilometerstanden_'+new Date().toISOString().slice(0,10)+'.xlsx';
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  return{eligible:eligible.length,matched:matched.length,missing:missing.length};
+}
+async function run(){try{if(!selectedFile)throw new Error('Upload eerst Lijst voertuigen.');if(!$('kmInput').value.trim())throw new Error('Plak eerst kilometerstanden.');$('process').disabled=true;prog(true,5,'Kilometerstanden controleren...');const km=parseKmInput();prog(true,18,'Lijst voertuigen uitlezen...');const vehicles=await readVehicles(selectedFile);prog(true,35,'Voertuigen vergelijken...');const s=await buildExport(vehicles,km);exportSuccess()}catch(e){console.error(e);prog(false);setStatus(e.message||'Verwerking mislukt','error')}finally{$('process').disabled=!selectedFile}}
+function selectFile(f){if(!f||!(/\.xlsx?$/i.test(f.name))){setStatus('Selecteer een geldig Excelbestand (.xlsx of .xls).','error');return}selectedFile=f;$('fileName').textContent=f.name;$('process').disabled=false;setStatus('Lijst voertuigen geselecteerd','info')}
+const vehicleFile=$('vehicleFile'),dropzone=$('dropzone');vehicleFile.addEventListener('change',e=>{const f=e.currentTarget.files&&e.currentTarget.files.item(0);if(f)selectFile(f)});dropzone.addEventListener('dragenter',e=>{e.preventDefault();e.stopPropagation();dropzone.classList.add('drag')});dropzone.addEventListener('dragover',e=>{e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='copy';dropzone.classList.add('drag')});dropzone.addEventListener('dragleave',e=>{e.preventDefault();e.stopPropagation();dropzone.classList.remove('drag')});dropzone.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();dropzone.classList.remove('drag');const f=e.dataTransfer.files&&e.dataTransfer.files.item(0);if(f)selectFile(f)});$('process').onclick=run;$('clear').onclick=()=>{selectedFile=null;$('vehicleFile').value='';$('kmInput').value='';$('fileName').textContent='Nog geen bestand geselecteerd';$('process').disabled=true;prog(false);setStatus('Wachten op invoer','info')};const supplierGuideToggle=$('supplierGuideToggle'),supplierGuideContent=$('supplierGuideContent');
+function buildSupplierGuide(){
+  supplierGuideContent.textContent='';
+  supplierPortals.forEach((item,index)=>{
+    const row=document.createElement('div');row.className='supplier-row';
+    const name=document.createElement('div');name.className='supplier-name';name.textContent=item.leverancier;
+    const portal=document.createElement('a');portal.className='supplier-portal';portal.textContent='Portal';
+    if(item.url){portal.href=item.url;portal.target='_blank';portal.rel='noopener noreferrer'}else{portal.classList.add('disabled');portal.textContent=item.portalStatus||'NNB';portal.setAttribute('aria-disabled','true')}
+    const toggle=document.createElement('button');toggle.type='button';toggle.className='supplier-detail-toggle';toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-label','Toon details van '+item.leverancier);toggle.innerHTML='<span>›</span>';
+    const nav=document.createElement('div');nav.className='supplier-detail navigation-detail';const navTitle=document.createElement('strong');navTitle.textContent='Navigatie';const navText=document.createElement('span');navText.textContent=item.navigatie||'NNB';nav.append(navTitle,navText);
+    const cols=document.createElement('div');cols.className='supplier-detail columns-detail';const colsTitle=document.createElement('strong');colsTitle.textContent='Kolommen';const colsText=document.createElement('span');colsText.textContent=item.kolommen||'NNB';cols.append(colsTitle,colsText);
+    toggle.addEventListener('click',()=>{const open=!toggle.classList.contains('open');if(open){supplierGuideContent.querySelectorAll('.supplier-detail-toggle.open').forEach(otherToggle=>{if(otherToggle===toggle)return;otherToggle.classList.remove('open');otherToggle.setAttribute('aria-expanded','false');const otherRow=otherToggle.closest('.supplier-row');otherRow.querySelectorAll('.supplier-detail.show').forEach(detail=>detail.classList.remove('show'))})}toggle.classList.toggle('open',open);toggle.setAttribute('aria-expanded',String(open));nav.classList.toggle('show',open);cols.classList.toggle('show',open)});
+    row.append(name,portal,toggle,nav,cols);supplierGuideContent.appendChild(row);
+  });
+}
+buildSupplierGuide();
+supplierGuideToggle.addEventListener('click',()=>{const open=supplierGuideContent.classList.toggle('open');supplierGuideToggle.classList.toggle('open',open);supplierGuideToggle.setAttribute('aria-expanded',String(open))});
+const manualToggle=$('manualToggle'),manualContent=$('manualContent');manualToggle.addEventListener('click',()=>{const open=manualContent.classList.toggle('open');manualToggle.classList.toggle('open',open);manualToggle.setAttribute('aria-expanded',String(open))});document.querySelectorAll('.manual-image img').forEach(img=>img.addEventListener('error',()=>{img.dataset.failed='true'}));document.addEventListener('dragover',e=>e.preventDefault());document.addEventListener('drop',e=>e.preventDefault());
+</script></body></html>

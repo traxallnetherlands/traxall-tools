@@ -1,37 +1,45 @@
-# TraXall Tools
+# TraXall Tools App
 
-## Live portal
+The app brings the tools published in the TraXall Tools portal together in one
+workspace. The sidebar switches between the original tool pages, while the
+shared file area remains visible above the active tool.
 
-The public portal is available at https://traxallnetherlands.github.io/traxall-tools/.
-Its tool cards link to the published GitHub Pages sites listed in `src/App.jsx`.
+## Shared files and privacy
 
-## Access
+Choose a file once in the shared file area. The app forwards it to the matching
+tool's original file processor when that tool is opened. Uploaded files remain
+in the browser session and are not sent to this app's server. Re-select files
+after a page reload.
 
-The tools portal is currently public and does not use Supabase authentication or user accounts. Each linked tool may have its own access requirements.
+RDW API responses are cached in memory for up to 30 minutes. Registration-date
+lookups that use different URL formats are normalized to the same cache entry.
+Other RDW requests are reused when their request parameters match.
 
-## Restore the tool repositories
+## Included tools
 
-The tool repositories have a `backup/pre-traxall-update-20261208` branch.
-To restore their published `main` branches to the state before this update, run
-this from the portal repository after cloning it:
+- RDW Datacheck
+- Vloot Analyse Intern
+- Factuurcontrole
+- Kostenrapportage
+- Inhoudingen
+- Mutatierapportage
+- Aantallen voor facturen
+- BTW-correctie
+- Contractwijziging Matrixcontrole
+- Update kilometerstanden
+- Handleidingen
 
-```powershell
-# Optional safe preview:
-powershell -ExecutionPolicy Bypass -File .\restore-repositories.ps1 -WhatIf
-
-# Restore and publish the reverted versions:
-powershell -ExecutionPolicy Bypass -File .\restore-repositories.ps1
-```
-
-The script checks every repository before making changes and pushes a revert
-commit to each `main`. It stops if it finds uncommitted changes or unexpected
-commits. If a tool repository is missing locally, it clones the backup first.
+The original tool pages are kept under `public/tools/` so their existing
+processing and exports can continue to run inside the workspace.
 
 ## Development
 
 ```sh
-npm install
+npm ci
 npm run dev
 npm run lint
 npm run build
 ```
+
+GitHub Pages is deployed automatically from `main` by the workflow in
+`.github/workflows/deploy.yml`.
