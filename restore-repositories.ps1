@@ -1,3 +1,6 @@
+[CmdletBinding(SupportsShouldProcess = $true)]
+param()
+
 $ErrorActionPreference = 'Stop'
 
 $owner = 'traxallnetherlands'
@@ -94,13 +97,17 @@ foreach ($item in $restorePlan) {
         continue
     }
 
-    git -C $item.Path revert --no-edit "origin/$backupBranch..origin/main"
-    if ($LASTEXITCODE -ne 0) {
-        throw "Could not create the restore commit for $($item.Name)."
+    if ($PSCmdlet.ShouldProcess($item.Name, 'Revert and push main to the backup state')) {
+        git -C $item.Path revert --no-edit "origin/$backupBranch..origin/main"
+        if ($LASTEXITCODE -ne 0) {
+            throw "Could not create the restore commit for $($item.Name)."
+        }
+        git -C $item.Path push origin main
+        if ($LASTEXITCODE -ne 0) {
+            throw "The restore commit for $($item.Name) is local but could not be pushed."
+        }
+        Write-Output "$($item.Name): restored and pushed."
+    } else {
+        Write-Output "$($item.Name): restore planned."
     }
-    git -C $item.Path push origin main
-    if ($LASTEXITCODE -ne 0) {
-        throw "The restore commit for $($item.Name) is local but could not be pushed."
-    }
-    Write-Output "$($item.Name): restored and pushed."
 }

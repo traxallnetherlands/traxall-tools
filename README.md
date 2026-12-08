@@ -16,6 +16,10 @@ To restore their published `main` branches to the state before this update, run
 this from the portal repository after cloning it:
 
 ```powershell
+# Optional safe preview:
+powershell -ExecutionPolicy Bypass -File .\restore-repositories.ps1 -WhatIf
+
+# Restore and publish the reverted versions:
 powershell -ExecutionPolicy Bypass -File .\restore-repositories.ps1
 ```
 
