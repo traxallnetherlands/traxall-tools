@@ -187,6 +187,20 @@
   height: 100%;
   border: 0;
   background: #f3f6fa;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .16s ease-out;
+}
+
+.tool-view iframe.is-ready {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tool-view iframe {
+    transition: none;
+  }
 }
 
 @media (max-width: 1000px) {

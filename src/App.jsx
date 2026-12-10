@@ -505,9 +505,10 @@ function installFrameBridge(frameWindow, toolId) {
 function App() {
   const [activeTool, setActiveTool] = useState(tools[0])
   const [frameStatus, setFrameStatus] = useState('')
+  const [frameReady, setFrameReady] = useState(false)
 
-  function handleFrameLoad() {
-    const frameWindow = document.querySelector('#tool-frame')?.contentWindow
+  function handleFrameLoad(event) {
+    const frameWindow = event.currentTarget.contentWindow
     if (!frameWindow) return
 
     try {
@@ -516,10 +517,15 @@ function App() {
     } catch (error) {
       setFrameStatus(error.message)
     }
+
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => setFrameReady(true))
+    })
   }
 
   function selectTool(tool) {
     if (tool.id === activeTool.id) return
+    setFrameReady(false)
     setFrameStatus('')
     setActiveTool(tool)
   }
@@ -568,12 +574,19 @@ function App() {
           {frameStatus && <p className="frame-status" role="status">{frameStatus}</p>}
         </header>
 
-        <section className="tool-view" aria-label={`${activeTool.label} werkruimte`}>
+        <section
+          className="tool-view"
+          aria-label={`${activeTool.label} werkruimte`}
+          aria-busy={!frameReady}
+        >
           <iframe
             id="tool-frame"
             key={activeTool.id}
+            className={frameReady ? 'is-ready' : ''}
             src={frameSrc}
             title={activeTool.label}
+            aria-hidden={!frameReady}
+            tabIndex={frameReady ? 0 : -1}
             onLoad={handleFrameLoad}
           />
         </section>
