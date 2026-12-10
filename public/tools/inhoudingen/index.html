@@ -469,7 +469,6 @@
       right: 12px;
     }
 
-    /* 18 opties, exact 3 kolommen x 6 rijen, Alles linksboven */
     .cost-options-box {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -619,7 +618,7 @@
       text-align: center;
     }
 
-    /* Stapnummers 1. t/m 4. */
+    /* Stapnummers 1. t/m 5. */
     .card-header .step {
       font-size: 17px;
       color: var(--traxall-orange);
@@ -628,35 +627,319 @@
     .file-info #rowCount { display: none !important; }
 
 
-    /* Optionele volgorde-kleurweergave */
-    .workflow-step {
-      transition: filter .22s ease, opacity .22s ease, background-color .22s ease;
-    }
-    .workflow-step.is-locked {
-      filter: grayscale(42%) brightness(0.86);
-      opacity: 0.78;
-      background: #dfe3e8;
-    }
-    .workflow-step.is-locked .card-header,
-    .workflow-step.is-locked .card-body {
-      background-color: #e4e7eb;
-    }
-    .workflow-step.is-locked .upload-zone,
-    .workflow-step.is-locked .file-info,
-    .workflow-step.is-locked .date-wrap input,
-    .workflow-step.is-locked .cost-options-box,
-    .workflow-step.is-locked .check-row,
-    .workflow-step.is-locked .language-box,
-    .workflow-step.is-locked .summary-item,
-    .workflow-step.is-locked .results-empty {
-      background-color: #d8dde3 !important;
-      border-color: #aeb6c0 !important;
-    }
-    .workflow-step.is-active { filter: none; opacity: 1; background: var(--white); }
 
-  
 .tools-back-link{justify-self:end;color:#213153;text-decoration:none;font-size:14px;font-weight:700;white-space:nowrap}.tools-back-link:hover{text-decoration:underline;color:#18243d}.tools-back-link:focus-visible{outline:2px solid #f59e0b;outline-offset:4px;border-radius:3px}
 @media(max-width:650px){.tools-back-link{justify-self:center;white-space:normal;text-align:center}}
+    main { width: 100%; max-width: none; margin: 0; }
+    .grid {
+      grid-template-columns: minmax(0, 29fr) minmax(360px, 40fr) minmax(0, 29fr);
+      grid-template-rows: 270px 150px;
+      gap: 16px;
+    }
+    .card-header h2,
+    .card-header .step {
+      font-size: 16px;
+      line-height: 18px;
+    }
+    .card-header {
+      min-height: 45px;
+      padding: 13px 17px;
+    }
+    .left-stack { grid-template-rows: 270px 150px; gap: 16px; }
+    #stepThreeCard { grid-column: 2; grid-row: 1 / 3; }
+    .actions-card { grid-column: 3; grid-row: 1 / 3; margin-top: 0; }
+    .actions-card { display: flex; flex-direction: column; }
+    .actions-card .card-body {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      align-items: center;
+      min-height: 0;
+    }
+    #resultsCard {
+      min-height: 159px;
+      margin-top: 20px;
+    }
+    .actions { width: min(100%, 300px); flex-direction: column; flex-wrap: nowrap; gap: 12px; }
+    .action-language-box { width: 100%; margin: 0; order: 0; justify-content: center; }
+    #processBtn, #exportBtn { width: 100%; order: 0; }
+    .summary { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 18px; }
+    .summary-item { min-width: 0; }
+    @media (max-width: 1100px) {
+      .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: 270px 150px auto; }
+      .left-stack { grid-column: 1; grid-row: 1 / 3; }
+      #stepThreeCard { grid-column: 2; grid-row: 1 / 3; }
+      .actions-card { grid-column: 1 / 3; grid-row: 3; }
+    }
+    @media (max-width: 700px) {
+      .grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
+      .left-stack { grid-column: 1; grid-row: auto; grid-template-rows: auto; }
+      .left-stack > .card, #stepThreeCard, .actions-card { grid-column: 1; grid-row: auto; }
+      .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .card-header {
+      justify-content: flex-start;
+      text-align: left;
+      gap: 8px;
+    }
+    .card-header h2 {
+      width: auto;
+      text-align: left;
+    }
+    .card-header .step {
+      position: static;
+      order: -1;
+      color: var(--traxall-blue);
+    }
+    .results-header #resultsCount {
+      position: absolute;
+      right: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+    }
+    .step-one .card-body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+    .upload-zone {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 414px;
+      max-width: 100%;
+      min-height: 91px;
+      padding: 10px;
+      text-align: center;
+      background: var(--soft);
+      border: 2px dashed var(--line);
+      border-radius: 10px;
+      transition: border-color .18s ease, background-color .18s ease, box-shadow .18s ease;
+    }
+    .upload-zone:hover,
+    .upload-zone.dragover {
+      border-color: var(--traxall-orange);
+      background: #fff8e8;
+      box-shadow: 0 0 0 3px rgba(245, 158, 11, .16);
+    }
+    .upload-zone.ready {
+      border-color: #70ad47;
+      background: #edf8e9;
+      box-shadow: 0 0 0 3px rgba(112, 173, 71, .18), 0 0 14px rgba(112, 173, 71, .2);
+    }
+    .upload-zone strong {
+      display: block;
+      margin-bottom: 7px;
+      color: var(--traxall-blue);
+      font-size: 15px;
+    }
+    #fileInput {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      clip: rect(0, 0, 0, 0);
+    }
+    .file-select-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 220px;
+      min-height: 40px;
+      padding: 8px 14px;
+      color: var(--traxall-blue);
+      font-weight: 700;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      cursor: pointer;
+    }
+    .file-info {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 414px;
+      max-width: 100%;
+      min-height: 40px;
+      margin: 0 auto;
+      text-align: center;
+    }
+    .file-info .file-name {
+      width: 100%;
+      text-align: center;
+    }
+    .file-info #rowCount { display: none !important; }
+    .period-card .period-grid { gap: 18px; }
+    .period-card .period-grid > div { flex: 0 0 145px; width: 145px; }
+    .period-card .date-wrap input {
+      width: 145px;
+      height: 46px;
+      padding: 0 44px 0 13px;
+      font-family: monospace;
+      font-size: 15px;
+      text-align: left;
+    }
+    .field-label { text-align: center; }
+    @media (min-width: 641px) {
+      .period-card .period-grid { transform: translateY(-10px); }
+    }
+    .cost-options-box {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: repeat(9, minmax(24px, 1fr));
+      grid-auto-flow: column;
+      gap: 4px 14px;
+      padding: 12px 14px;
+      border: 1px solid #AFC1D2;
+      border-radius: 10px;
+      background: #F8FBFD;
+    }
+    .select-all-row {
+      width: 100%;
+      height: 100%;
+      min-width: 0;
+      margin: 0;
+      padding: 0;
+      border: 1px solid #F8CA79;
+      border-radius: 8px;
+      background: #FFF8E8;
+      display: flex;
+    }
+    .check-grid { display: contents; }
+    .check-row {
+      width: 100%;
+      min-width: 0;
+      min-height: 24px;
+      padding: 3px 5px;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--traxall-blue);
+      font-size: 12px;
+      line-height: 1.2;
+    }
+    .select-all-row .check-row {
+      height: 100%;
+      border: 0;
+      background: transparent;
+    }
+    .check-row input {
+      width: 15px;
+      height: 15px;
+      margin: 0;
+      accent-color: var(--traxall-orange);
+      flex: 0 0 15px;
+    }
+    .actions-card .card-body {
+      justify-content: space-between;
+      padding-top: 16px;
+      padding-bottom: 16px;
+    }
+    .actions {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      width: min(100%, 300px);
+      margin: 0 auto;
+      gap: 12px;
+    }
+    .action-language-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 100%;
+      height: auto;
+      min-height: 0;
+      margin: 0;
+      padding: 0;
+      gap: 8px;
+      border: 0;
+      background: transparent;
+      box-shadow: none;
+    }
+    .action-language-box .language-label {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--traxall-blue);
+    }
+    .language-options { display: flex; justify-content: center; gap: 7px; }
+    .action-language-box .flag-button {
+      width: 48px !important;
+      min-width: 48px !important;
+      max-width: 48px !important;
+      height: 46px !important;
+      min-height: 46px !important;
+      max-height: 46px !important;
+      flex: 0 0 48px !important;
+      padding: 3px !important;
+      border: 2px solid transparent;
+      border-radius: 8px;
+      background: #e9edf4;
+    }
+    .action-language-box .flag-button.active {
+      border-color: var(--traxall-orange);
+      background: #fff8e8;
+    }
+    .action-language-box .flag-button img {
+      width: 100% !important;
+      min-width: 0 !important;
+      max-width: 100% !important;
+      height: 100% !important;
+      min-height: 0 !important;
+      max-height: 100% !important;
+      object-fit: cover !important;
+      border-radius: 50%;
+    }
+    #processBtn,
+    #clearBtn,
+    #exportBtn {
+      width: 100%;
+      min-width: 0;
+      height: 44px;
+      min-height: 44px;
+      margin: 0;
+      justify-content: center;
+    }
+    #processBtn {
+      background: var(--traxall-blue);
+      color: #fff;
+    }
+    #processBtn:disabled {
+      background: #8995ae !important;
+      color: #fff !important;
+      opacity: 1;
+      cursor: not-allowed;
+    }
+    #processBtn:not(:disabled) { background: var(--traxall-blue); }
+    #processBtn:not(:disabled):hover { background: var(--traxall-blue-2); }
+    #clearBtn {
+      background: #e9edf4;
+      color: var(--traxall-blue);
+    }
+    #clearBtn:hover { background: #dce4ee; }
+    .summary {
+      width: min(100%, 300px);
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      margin: auto auto 0;
+    }
+    .summary-item { min-width: 0; }
+    .results-header .step { margin-right: 0; }
+    @media (max-width: 560px) {
+      .cost-options-box {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-rows: repeat(9, minmax(24px, auto));
+        grid-auto-flow: row;
+      }
+      .actions-card .card-body { min-height: 360px; }
+    }
 </style>
 </head>
 <body>
@@ -668,20 +951,16 @@
   <main>
     <div class="grid">
       <div class="left-stack">
-      <section class="card workflow-step step-one is-active" id="stepOneCard">
+      <section class="card workflow-step step-one" id="stepOneCard">
         <div class="card-header">
-          <h2 id="uploadHeading">Facturenoverzicht uploaden</h2>
+          <h2 id="uploadHeading">Bestand</h2>
           <span class="step" id="step1">1.</span>
         </div>
         <div class="card-body">
-          <label class="upload-zone" id="uploadZone" for="fileInput">
-            <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-              <path d="M4 15.5A4.5 4.5 0 0 1 8.5 11h.3A6 6 0 1 1 19 15.3"></path>
-              <path d="M12 12v8m0-8-3 3m3-3 3 3"></path>
-            </svg>
-            <strong id="uploadMain">Facturenoverzicht selecteren</strong>
-            
-          </label>
+          <div class="upload-zone" id="uploadZone">
+            <strong id="uploadMain">Kostenexport</strong>
+            <label class="file-select-button" id="uploadSub" for="fileInput">Selecteer of sleep bestand</label>
+          </div>
           <input type="file" id="fileInput" accept=".xlsx,.xls,.xlsm">
 
           <div class="file-info" id="fileInfo">
@@ -691,15 +970,15 @@
 
         </div>
       </section>
-      <section class="card period-card workflow-step is-locked" id="stepTwoCard">
+      <section class="card period-card workflow-step" id="stepTwoCard">
         <div class="card-header">
-          <h2>Factuurdatum periode</h2>
+          <h2>Periode</h2>
           <span class="step">2.</span>
         </div>
         <div class="card-body">
           <div class="period-grid">
             <div>
-              <label class="field-label" for="dateFrom" id="dateFromLabel">Begin</label>
+              <label class="field-label" for="dateFrom" id="dateFromLabel">Vanaf</label>
               <div class="date-wrap">
                 <input type="text" id="dateFrom" placeholder="dd-mm-jjjj" inputmode="numeric" autocomplete="off">
                 <svg class="calendar-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
@@ -708,7 +987,7 @@
               </div>
             </div>
             <div>
-              <label class="field-label" for="dateTo" id="dateToLabel">Eind</label>
+              <label class="field-label" for="dateTo" id="dateToLabel">Tot en met</label>
               <div class="date-wrap">
                 <input type="text" id="dateTo" placeholder="dd-mm-jjjj" inputmode="numeric" autocomplete="off">
                 <svg class="calendar-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
@@ -720,7 +999,7 @@
         </div>
       </section>
       </div>
-      <section class="card workflow-step is-locked" id="stepThreeCard">
+      <section class="card workflow-step" id="stepThreeCard">
         <div class="card-header">
           <h2 id="costHeading">Meenemen voor inhoudingen</h2>
           <span class="step" id="step2">3.</span>
@@ -737,26 +1016,24 @@
           </div>
         </div>
       </section>
-    </div>
-
-    <section class="card actions-card workflow-step is-locked" id="stepFourCard">
+      <section class="card actions-card workflow-step" id="stepFourCard">
       <div class="card-header">
-        <h2 id="processHeading">Verwerken en exporteren</h2>
+        <h2 id="processHeading">Verwerken</h2>
         <span class="step" id="step3">4.</span>
       </div>
       <div class="card-body">
         <div class="actions">
           <div class="language-box action-language-box" aria-label="Taalkeuze">
-            <span class="language-label" id="languageLabel">Taal:</span>
+            <span class="language-label" id="languageLabel">Taal inhoudingen</span>
             <div class="language-options">
               <button type="button" class="flag-button active" id="langNL" aria-label="Nederlandse Excel-export" title="Nederlandse Excel-export"><img src="vlag-nl.png" alt="Nederlandse vlag"></button>
               <button type="button" class="flag-button" id="langEN" aria-label="Engelse Excel-export" title="Engelse Excel-export"><img src="vlag-eng.png" alt="Britse vlag"></button>
             </div>
           </div>
           <button type="button" class="btn btn-primary" id="processBtn">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>
-            <span id="processBtnText">Inhoudingen verwerken</span>
+            <span id="processBtnText">Verwerken</span>
           </button>
+          <button type="button" class="btn" id="clearBtn">Wissen</button>
           <button type="button" class="btn btn-secondary" id="exportBtn" disabled>
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8.5L13.5 2Zm.5 1.8L18.2 8H14V3.8ZM7 11h2.1l1.35 2.3L11.8 11H14l-2.4 3.7 2.55 4.3H12l-1.55-2.7L8.9 19H6.75l2.55-4.3L7 11Z"></path></svg>
             <span id="exportBtnText">Exporteren naar Excel</span>
@@ -764,21 +1041,21 @@
         </div>
 
         <div class="summary visible" id="summary">
-          <div class="summary-item"><span id="summarySourceLabel">Bronregels</span><strong id="summarySource">0</strong></div>
           <div class="summary-item"><span id="summaryMatchedLabel">Gevonden inhoudingen</span><strong id="summaryMatched">0</strong></div>
           <div class="summary-item"><span id="summaryTotalLabel">Totaal incl. BTW</span><strong id="summaryTotal">€ 0,00</strong></div>
         </div>
       </div>
-    </section>
+      </section>
+    </div>
 
-    <section class="card results-card workflow-step is-locked" id="resultsCard">
+    <section class="card results-card workflow-step" id="resultsCard">
       <div class="card-header results-header">
-        <span class="step">4.</span>
         <h2>Resultaten</h2>
+        <span class="step">5.</span>
         <span id="resultsCount">0 regels</span>
       </div>
       <div class="card-body">
-        <div class="results-empty" id="resultsEmpty">Klik op Inhoudingen verwerken om de resultaten te tonen.</div>
+        <div class="results-empty" id="resultsEmpty">Klik op Verwerken om de resultaten te tonen.</div>
         <div class="results-table-wrap" id="resultsTableWrap">
           <table class="results-table">
             <thead id="resultsHead"></thead>
@@ -838,14 +1115,14 @@
 
     const UI = {
       nl: {
-        pageTitle: 'Inhoudingen verwerken', pageSubtitle: 'Selecteer factuurregels en exporteer een gebruiksklaar Excel-overzicht.',
-        languageLabel: 'Taal:', uploadHeading: 'Facturenoverzicht uploaden', step1: 'Stap 1', step2: 'Stap 2', step3: 'Stap 3',
-        uploadMain: 'Klik om een Excel-bestand te kiezen', uploadSub: 'of sleep het facturenoverzicht naar dit vak',
-        noFile: 'Nog geen bestand geselecteerd', rows: 'regels', dateFromLabel: 'Begin', dateToLabel: 'Eind',
-        costHeading: 'Meenemen voor inhoudingen', selectAllText: 'Alles', processHeading: 'Verwerken en exporteren',
-        processBtnText: 'Inhoudingen verwerken', exportBtnText: 'Exporteren naar Excel',
+        pageTitle: 'Inhoudingen', pageSubtitle: 'Selecteer factuurregels en exporteer een gebruiksklaar Excel-overzicht.',
+        languageLabel: 'Taal inhoudingen', uploadHeading: 'Bestand', step1: 'Stap 1', step2: 'Stap 2', step3: 'Stap 3',
+        uploadMain: 'Kostenexport', uploadSub: 'Selecteer of sleep bestand', uploadComplete: 'Upload voltooid',
+        noFile: 'Nog geen bestand geselecteerd', rows: 'regels', dateFromLabel: 'Vanaf', dateToLabel: 'Tot en met',
+        costHeading: 'Meenemen voor inhoudingen', selectAllText: 'Alles', processHeading: 'Verwerken',
+        processBtnText: 'Verwerken', exportBtnText: 'Exporteren naar Excel',
         initialStatus: 'Upload een facturenoverzicht, kies de factuurperiode en selecteer minimaal één kostensoort.',
-        summarySourceLabel: 'Bronregels', summaryMatchedLabel: 'Gevonden inhoudingen', summaryTotalLabel: 'Totaal incl. BTW',
+        summaryMatchedLabel: 'Gevonden inhoudingen', summaryTotalLabel: 'Totaal incl. BTW',
         invalidFile: 'Het bestand kon niet worden gelezen. Controleer of het een geldig Excel-bestand is.',
         missingHeaders: 'Verplichte kolommen ontbreken:', noSelection: 'Selecteer minimaal één kostensoort.',
         noData: 'Upload eerst een facturenoverzicht.', invalidPeriod: 'Voer twee geldige datums in als dd-mm-jjjj.',
@@ -855,14 +1132,14 @@
         invalidInvoiceDates: 'regels overgeslagen omdat de factuurdatum leeg of ongeldig is'
       },
       en: {
-        pageTitle: 'Process deductions', pageSubtitle: 'Select invoice lines and export a ready-to-use Excel overview.',
-        languageLabel: 'Language:', uploadHeading: 'Upload invoice overview', step1: 'Step 1', step2: 'Step 2', step3: 'Step 3',
-        uploadMain: 'Click to select an Excel file', uploadSub: 'or drag the invoice overview into this area',
-        noFile: 'No file selected', rows: 'rows', dateFromLabel: 'Begin', dateToLabel: 'Eind',
-        costHeading: 'Include for deductions', selectAllText: 'All', processHeading: 'Process and export',
-        processBtnText: 'Process deductions', exportBtnText: 'Export to Excel',
+        pageTitle: 'Deductions', pageSubtitle: 'Select invoice lines and export a ready-to-use Excel overview.',
+        languageLabel: 'Deductions language', uploadHeading: 'File', step1: 'Step 1', step2: 'Step 2', step3: 'Step 3',
+        uploadMain: 'Kostenexport', uploadSub: 'Select or drop a file', uploadComplete: 'Upload complete',
+        noFile: 'No file selected', rows: 'rows', dateFromLabel: 'From', dateToLabel: 'Through',
+        costHeading: 'Include for deductions', selectAllText: 'All', processHeading: 'Process',
+        processBtnText: 'Process', exportBtnText: 'Export to Excel',
         initialStatus: 'Upload an invoice overview, choose the invoice period and select at least one cost type.',
-        summarySourceLabel: 'Source rows', summaryMatchedLabel: 'Deductions found', summaryTotalLabel: 'Total incl. VAT',
+        summaryMatchedLabel: 'Deductions found', summaryTotalLabel: 'Total incl. VAT',
         invalidFile: 'The file could not be read. Check whether it is a valid Excel file.',
         missingHeaders: 'Required columns are missing:', noSelection: 'Select at least one cost type.',
         noData: 'Upload an invoice overview first.', invalidPeriod: 'Enter two valid dates as dd-mm-yyyy.',
@@ -880,9 +1157,9 @@
     let hasProcessed = false;
 
     const els = Object.fromEntries([
-      'fileInput','uploadZone','fileInfo','fileName','rowCount','dateFrom','dateTo','costTypeList','selectAll',
-      'processBtn','exportBtn','status','summary','summarySource','summaryMatched','summaryTotal','langNL','langEN',
-      'stepOneCard','stepTwoCard','stepThreeCard','stepFourCard','resultsCard','resultsEmpty','resultsTableWrap','resultsHead','resultsBody','resultsCount'
+      'fileInput','uploadZone','uploadSub','fileInfo','fileName','rowCount','dateFrom','dateTo','costTypeList','selectAll',
+      'processBtn','clearBtn','exportBtn','status','summary','summaryMatched','summaryTotal','langNL','langEN',
+      'resultsEmpty','resultsTableWrap','resultsHead','resultsBody','resultsCount'
     ].map(id => [id, document.getElementById(id)]));
 
     const today = new Date();
@@ -896,14 +1173,14 @@
     };
     const dateFromPicker = flatpickr(els.dateFrom, {
       ...fpOptions,
-      defaultDate: null,
+      defaultDate: previousMonthStart,
       onOpen: (_, __, instance) => {
         if (!els.dateFrom.value) instance.jumpToDate(previousMonthStart);
       }
     });
     const dateToPicker = flatpickr(els.dateTo, {
       ...fpOptions,
-      defaultDate: null,
+      defaultDate: previousMonthEnd,
       onOpen: (_, __, instance) => {
         if (!els.dateTo.value) instance.jumpToDate(previousMonthEnd);
       }
@@ -913,16 +1190,7 @@
       const hasFile = sourceRows.length > 0;
       const hasDates = Boolean(parseTypedDate(els.dateFrom.value) && parseTypedDate(els.dateTo.value));
       const hasChoice = Boolean(document.querySelector('.cost-check:checked'));
-      const setCard = (card, active) => {
-        if (!card) return;
-        card.classList.toggle('is-active', active);
-        card.classList.toggle('is-locked', !active);
-      };
-      setCard(els.stepOneCard, true);
-      setCard(els.stepTwoCard, hasFile);
-      setCard(els.stepThreeCard, hasFile && hasDates);
-      setCard(els.stepFourCard, hasFile && hasDates && hasChoice);
-      setCard(els.resultsCard, hasProcessed);
+      els.processBtn.disabled = !(hasFile && hasDates && hasChoice);
     }
 
     function renderCostTypes() {
@@ -950,6 +1218,9 @@
       els.langEN.classList.toggle('active', language === 'en');
       els.langNL.setAttribute('aria-pressed', String(language === 'nl'));
       els.langEN.setAttribute('aria-pressed', String(language === 'en'));
+      els.uploadSub.textContent = els.uploadZone.classList.contains('ready')
+        ? UI[language].uploadComplete
+        : UI[language].uploadSub;
       invalidateResult();
     }
 
@@ -1000,14 +1271,19 @@
         if (missing.length) {
           sourceRows = [];
           els.fileInfo.classList.remove('loaded');
+          els.uploadZone.classList.remove('ready');
+          els.uploadSub.textContent = UI[language].uploadSub;
           els.fileName.textContent = file.name;
           els.rowCount.textContent = '';
           setStatus(`${UI[language].missingHeaders} ${missing.join(', ')}`, 'error');
+          setWorkflowState();
           return;
         }
 
         sourceRows = rowsFromMatrix(matrix, headerIndex);
         els.fileInfo.classList.add('loaded');
+        els.uploadZone.classList.add('ready');
+        els.uploadSub.textContent = UI[language].uploadComplete;
         els.fileName.textContent = file.name;
         els.rowCount.textContent = '';
         setStatus(UI[language].initialStatus, '');
@@ -1016,9 +1292,12 @@
         console.error(error);
         sourceRows = [];
         els.fileInfo.classList.remove('loaded');
+        els.uploadZone.classList.remove('ready');
+        els.uploadSub.textContent = UI[language].uploadSub;
         els.fileName.textContent = file.name || UI[language].noFile;
         els.rowCount.textContent = '';
         setStatus(error.message === 'HEADER_NOT_FOUND' ? `${UI[language].missingHeaders} Produit, Immat, Date` : UI[language].invalidFile, 'error');
+        setWorkflowState();
       }
     }
 
@@ -1133,7 +1412,6 @@
       hasProcessed = true;
       els.exportBtn.disabled = false;
       els.summary.classList.add('visible');
-      els.summarySource.textContent = sourceRows.length.toLocaleString(language === 'nl' ? 'nl-NL' : 'en-GB');
       els.summaryMatched.textContent = processedRows.length.toLocaleString(language === 'nl' ? 'nl-NL' : 'en-GB');
       const total = processedRows.reduce((sum, row) => sum + row.TTC, 0);
       els.summaryTotal.textContent = new Intl.NumberFormat(language === 'nl' ? 'nl-NL' : 'en-GB', { style: 'currency', currency: 'EUR' }).format(total);
@@ -1251,6 +1529,7 @@
     els.langNL.addEventListener('click', () => applyLanguage('nl'));
     els.langEN.addEventListener('click', () => applyLanguage('en'));
     els.processBtn.addEventListener('click', processDeductions);
+    els.clearBtn.addEventListener('click', () => location.reload());
     els.exportBtn.addEventListener('click', exportToExcel);
 
     renderCostTypes();

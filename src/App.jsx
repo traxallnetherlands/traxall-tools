@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import logo from './assets/logo-traxall-tools.png'
 import rdwIcon from './assets/icon-rdw-datacheck.png'
 import fleetIcon from './assets/icon-vloot-analyse-intern.png'
@@ -11,140 +11,32 @@ import vatIcon from './assets/icon-btw-correctie.png'
 import matrixIcon from './assets/icon-contractwijziging-matrixcontrole.png'
 import mileageIcon from './assets/icon-update-kilometerstanden.png'
 import guidesIcon from './assets/icon-handleidingen.png'
+import excelLogo from './assets/logo-excel.png'
 import './App.css'
 
-const uploads = [
-  { key: 'fullFleet', label: 'Full Fleetoverview', accept: '.xlsx,.xls' },
-  { key: 'fleetOverview', label: 'Fleetoverview', accept: '.xlsx,.xls' },
-  { key: 'costExport', label: 'Kostenexport', accept: '.xlsx,.xls' },
-  { key: 'vehicleHistory', label: 'Voertuighistoriek', accept: '.xlsx,.xls' },
-  { key: 'contractRecalculations', label: 'Contractherberekeningen', accept: '.xlsx,.xls' },
-  { key: 'payroll', label: 'Payrollfile', accept: '.xlsx,.xls' },
-  { key: 'invoiceTemplate', label: 'Template Klanten Facturatie', accept: '.xlsx,.xls,.csv' },
-  { key: 'vehiclesFile', label: 'Véhicules Bestand', accept: '.xlsx,.xls,.csv' },
-  { key: 'lastYearCosts', label: 'Kosten vorig jaar', accept: '.xlsx,.xls' },
-  { key: 'currentYearCosts', label: 'Kosten huidig jaar', accept: '.xlsx,.xls' },
-  { key: 'vehicleList', label: 'Lijst voertuigen', accept: '.xlsx,.xls' },
-  { key: 'invoiceOverview', label: 'Facturenoverzicht', accept: '.xlsx,.xls,.xlsm' },
-  { key: 'matrixPdf', label: 'Matrix PDF', accept: '.pdf' },
-]
-
 const tools = [
-  {
-    id: 'rdw-datacheck',
-    label: 'RDW Datacheck',
-    icon: rdwIcon,
-    required: [{ label: 'Full Fleetoverview of Fleetoverview', anyOf: ['fullFleet', 'fleetOverview'] }],
-    fileInputs: { fullFleet: '#fleetFile' },
-    fileFallbacks: { fullFleet: ['fleetOverview'] },
-    hideUploads: ['#fleetDrop'],
-  },
-  {
-    id: 'vloot-analyse-intern',
-    label: 'Vloot Analyse Intern',
-    icon: fleetIcon,
-    required: [
-      { label: 'Full Fleetoverview (checks)', anyOf: ['fullFleet'] },
-      { label: 'Fleetoverview (Vloot Audit/Payroll)', anyOf: ['fleetOverview'] },
-      { label: 'Payrollfile (Payroll)', anyOf: ['payroll'] },
-    ],
-    fileInputs: { fullFleet: '#file', fleetOverview: '#fleetFile', payroll: '#payrollFile' },
-    hideUploads: ['#fullDropZone', '#fleetDropZone', '#payrollDropZone'],
-  },
-  {
-    id: 'factuurcontrole',
-    label: 'Factuurcontrole',
-    icon: invoiceIcon,
-    required: [
-      { label: 'Kostenexport', anyOf: ['costExport'] },
-      { label: 'Full Fleetoverview', anyOf: ['fullFleet'] },
-    ],
-    fileInputs: { costExport: '#accFile', fullFleet: '#fleetFile' },
-    hideUploads: ['.files-card'],
-  },
-  {
-    id: 'kostenrapportagev0.1',
-    label: 'Kostenrapportage',
-    icon: costsIcon,
-    required: [
-      { label: 'Kosten vorig jaar', anyOf: ['lastYearCosts'] },
-      { label: 'Kosten huidig jaar', anyOf: ['currentYearCosts'] },
-    ],
-    fileInputs: { lastYearCosts: '#prev', currentYearCosts: '#cur' },
-    hideUploads: ['label.upload'],
-  },
-  {
-    id: 'inhoudingen',
-    label: 'Inhoudingen',
-    icon: deductionsIcon,
-    required: [{ label: 'Facturenoverzicht', anyOf: ['invoiceOverview'] }],
-    fileInputs: { invoiceOverview: '#fileInput' },
-    hideUploads: ['#uploadZone', '#fileInfo'],
-  },
-  {
-    id: 'mutatierapportage',
-    label: 'Mutatierapportage',
-    icon: changesIcon,
-    required: [
-      { label: 'Voertuighistoriek', anyOf: ['vehicleHistory'] },
-      { label: 'Contractherberekeningen', anyOf: ['contractRecalculations'] },
-      { label: 'Full Fleetoverview', anyOf: ['fullFleet'] },
-    ],
-    fileInputs: {
-      vehicleHistory: '#movementFile',
-      contractRecalculations: '#recalcFile',
-      fullFleet: '#fleetFile',
-    },
-    hideUploads: ['.uploads'],
-  },
-  {
-    id: 'aantallenvoorfacturen',
-    label: 'Aantallen voor facturen',
-    icon: countsIcon,
-    required: [
-      { label: 'Template Klanten Facturatie', anyOf: ['invoiceTemplate'] },
-      { label: 'Véhicules Bestand', anyOf: ['vehiclesFile'] },
-    ],
-    fileInputs: { invoiceTemplate: '#file-template', vehiclesFile: '#file-vehicules' },
-    hideUploads: ['.upload-section'],
-  },
-  {
-    id: 'btw-correctie',
-    label: 'BTW-correctie',
-    icon: vatIcon,
-    required: [{ label: 'Full Fleetoverview', anyOf: ['fullFleet'] }],
-    fileInputs: { fullFleet: '#file' },
-    hideUploads: ['#drop'],
-  },
-  {
-    id: 'contractwijziging-matrixcontrole',
-    label: 'Contractwijziging Matrixcontrole',
-    icon: matrixIcon,
-    required: [
-      { label: 'Matrix PDF (of gebruik handmatige invoer)', anyOf: ['matrixPdf'], optional: true },
-    ],
-    fileInputs: { matrixPdf: '#pdfInput' },
-    hideUploads: ['#pdfSourcePanel .dropzone'],
-  },
-  {
-    id: 'update-kilometerstanden',
-    label: 'Update kilometerstanden',
-    icon: mileageIcon,
-    required: [{ label: 'Lijst voertuigen', anyOf: ['vehicleList'] }],
-    fileInputs: { vehicleList: '#vehicleFile' },
-    hideUploads: ['#dropzone'],
-  },
-  {
-    id: 'handleidingen',
-    label: 'Handleidingen',
-    icon: guidesIcon,
-    required: [],
-    fileInputs: {},
-    hideUploads: [],
-  },
+  { id: 'rdw-datacheck', label: 'RDW Datacheck', icon: rdwIcon },
+  { id: 'vloot-analyse-intern', label: 'Vloot Analyse Intern', icon: fleetIcon },
+  { id: 'factuurcontrole', label: 'Factuurcontrole', icon: invoiceIcon },
+  { id: 'kostenrapportagev0.1', label: 'Kostenrapportage', icon: costsIcon },
+  { id: 'inhoudingen', label: 'Inhoudingen', icon: deductionsIcon },
+  { id: 'mutatierapportage', label: 'Mutatierapportage', icon: changesIcon },
+  { id: 'aantallenvoorfacturen', label: 'Aantallen voor facturen', icon: countsIcon },
+  { id: 'btw-correctie', label: 'BTW-correctie', icon: vatIcon },
+  { id: 'contractwijziging-matrixcontrole', label: 'Contractwijziging Matrixcontrole', icon: matrixIcon },
+  { id: 'update-kilometerstanden', label: 'Update kilometerstanden', icon: mileageIcon },
 ]
+const guidesTool = { id: 'handleidingen', label: 'Handleidingen', icon: guidesIcon }
+const excelExportSelectors = {
+  'rdw-datacheck': ['#exportButton'],
+  factuurcontrole: ['#downloadBtn'],
+  inhoudingen: ['#exportBtn'],
+  mutatierapportage: ['#exportBtn'],
+  'aantallenvoorfacturen': ['#btn-process'],
+  'btw-correctie': ['#export'],
+  'update-kilometerstanden': ['#process'],
+}
 
-const uploadByKey = new Map(uploads.map((upload) => [upload.key, upload]))
 const rdwResponses = new Map()
 const pendingRdwResponses = new Map()
 const rdwDatasetRows = new Map()
@@ -243,7 +135,7 @@ async function sharedPlateQuery(url, options, dataset, query) {
   }
 
   const rows = query.plates.flatMap((plate) => cachedPlateRows(dataset, plate) || [])
-  const fields = url.searchParams.get('$select')
+  const fields = new URL(url, window.location.href).searchParams.get('$select')
   const output = fields
     ? rows.map((row) => Object.fromEntries(fields.split(',').map((field) => {
       const name = field.trim()
@@ -302,38 +194,201 @@ async function sharedRdwFetch(url, options) {
   })
 }
 
-function fileTargetsForUpload(tool, slotKey, files) {
-  if (tool.fileInputs[slotKey]) {
-    return tool.fileInputs[slotKey]
-  }
+function installExcelExportButtons(frameWindow, toolId) {
+  const document = frameWindow.document
+  for (const selector of excelExportSelectors[toolId] || []) {
+    const button = document.querySelector(selector)
+    if (!(button instanceof frameWindow.HTMLButtonElement)) continue
 
-  for (const [targetKey, alternatives] of Object.entries(tool.fileFallbacks || {})) {
-    if (alternatives.includes(slotKey) && !files[targetKey]) {
-      return tool.fileInputs[targetKey]
+    button.classList.add('traxall-excel-export')
+    const setButtonContent = () => {
+      const currentIcon = button.querySelector('.traxall-excel-icon')
+      const currentLabel = button.querySelector('.traxall-excel-label')
+      if (currentIcon && currentLabel && currentLabel.textContent === 'Excel export') return
+
+      const icon = document.createElement('img')
+      icon.className = 'traxall-excel-icon'
+      icon.src = excelLogo
+      icon.alt = ''
+
+      const label = document.createElement('span')
+      label.className = 'traxall-excel-label'
+      label.textContent = 'Excel export'
+      button.replaceChildren(icon, label)
+      button.setAttribute('aria-label', 'Excel export')
+    }
+
+    setButtonContent()
+    new frameWindow.MutationObserver(setButtonContent).observe(button, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    })
+  }
+}
+
+function installManualIcons(frameWindow) {
+  const document = frameWindow.document
+  const iconByLabel = new Map(tools.map((tool) => [
+    tool.label.toLowerCase().replace(/[^a-z0-9]/g, ''),
+    tool.icon,
+  ]))
+
+  document.querySelectorAll('.manual summary').forEach((summary) => {
+    if (summary.querySelector('.tool-guide-icon')) return
+
+    const label = summary.textContent.trim()
+    const icon = iconByLabel.get(label.toLowerCase().replace(/[^a-z0-9]/g, ''))
+    if (!icon) return
+
+    const image = document.createElement('img')
+    image.className = 'tool-guide-icon'
+    image.src = icon
+    image.alt = ''
+
+    const text = document.createElement('span')
+    text.className = 'tool-guide-label'
+    text.textContent = label
+    summary.replaceChildren(image, text)
+  })
+}
+
+function installUploadCompletionLabel(frameWindow, toolId) {
+  if (toolId !== 'btw-correctie') return
+
+  const document = frameWindow.document
+  const drop = document.querySelector('#drop')
+  const button = document.querySelector('#pick')
+  if (!drop || !button) return
+
+  const updateLabel = () => {
+    if (drop.classList.contains('done')) {
+      button.textContent = document.querySelector('#en.active') ? 'Upload complete' : 'Upload voltooid'
     }
   }
 
-  return null
+  new frameWindow.MutationObserver(updateLabel).observe(drop, {
+    attributes: true,
+    attributeFilter: ['class'],
+  })
+  document.querySelectorAll('#nl, #en').forEach((toggle) => {
+    toggle.addEventListener('click', updateLabel)
+  })
 }
 
-function assignFileToFrame(tool, slotKey, file, files) {
-  const frameWindow = document.querySelector('#tool-frame')?.contentWindow
-  const selector = fileTargetsForUpload(tool, slotKey, files)
-  if (!frameWindow || !selector) return
-
-  const input = frameWindow.document.querySelector(selector)
-  if (!(input instanceof frameWindow.HTMLInputElement)) {
-    throw new Error(`${tool.label}: uploadveld ${selector} is niet beschikbaar.`)
-  }
-
-  const transfer = new frameWindow.DataTransfer()
-  transfer.items.add(file)
-  input.files = transfer.files
-  input.dispatchEvent(new frameWindow.Event('change', { bubbles: true }))
-}
-
-function installFrameBridge(frameWindow, tool) {
+function installFrameBridge(frameWindow, toolId) {
   const document = frameWindow.document
+  const toolWidthOverrides = {
+    'kostenrapportagev0.1': `
+      .top {
+        position: static !important;
+        width: 100% !important;
+        max-width: 1500px !important;
+        margin: 0 auto 16px !important;
+        padding: 16px !important;
+        color: #213153 !important;
+        background: #fff !important;
+        border: 1px solid #cfd6e4;
+        border-radius: 10px;
+        box-shadow: 0 2px 8px #0002;
+      }
+      .top .tools {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto;
+        gap: 12px;
+        align-items: stretch;
+      }
+      .top .upload {
+        display: flex;
+        min-height: 76px;
+        padding: 12px;
+        flex-direction: column;
+        justify-content: center;
+        border: 2px dashed #cfd6e4;
+        border-radius: 10px;
+        color: #213153;
+        background: #f8faff;
+        cursor: pointer;
+      }
+      .top .upload:hover {
+        border-color: #f59e0b;
+        background: #fff8e8;
+        box-shadow: 0 0 0 3px rgba(245, 158, 11, .16);
+      }
+      .top .upload small { color: #667085; }
+      .top .btn {
+        min-height: 46px;
+        padding: 10px 16px;
+        border: 0;
+        border-radius: 8px;
+        color: #fff;
+        background: #213153;
+        font-weight: 700;
+      }
+      .top .btn.primary { color: #fff; background: #213153; }
+      .top .btn:disabled { background: #c7cbd3; }
+      .top .status { grid-column: 1 / -1; margin: 0; color: #667085; }
+      @media (max-width: 850px) {
+        .top .tools { grid-template-columns: 1fr 1fr; }
+        .top .btn { width: 100%; }
+      }
+      @media (max-width: 500px) { .top .tools { grid-template-columns: 1fr; } }
+      .wrap { padding: 0 !important; }
+      #report, .section, .head, .cover { max-width: 1500px !important; }
+    `,
+    'update-kilometerstanden': `
+      .content-wrap, .supplier-guide, .manual { max-width: 1500px !important; }
+      .dropzone:not(.uploaded):hover {
+        border-color: #f59e0b !important;
+        background: #fff8e8 !important;
+        box-shadow: 0 0 0 3px rgba(245, 158, 11, .2), 0 0 16px rgba(245, 158, 11, .3) !important;
+      }
+      .dropzone.uploaded {
+        border-color: #70ad47 !important;
+        background: #edf8e9 !important;
+        box-shadow: 0 0 0 3px rgba(112, 173, 71, .18), 0 0 14px rgba(112, 173, 71, .2) !important;
+      }
+    `,
+    'btw-correctie': `
+      #drop.upload:not(.done):hover, #drop.upload.drag:not(.done) {
+        border-color: #f59e0b !important;
+        background: #fff8e8 !important;
+        box-shadow: 0 0 0 3px rgba(245, 158, 11, .2), 0 0 16px rgba(245, 158, 11, .3) !important;
+      }
+      #drop.upload.done {
+        border-color: #70ad47 !important;
+        background: #edf8e9 !important;
+        box-shadow: 0 0 0 3px rgba(112, 173, 71, .18), 0 0 14px rgba(112, 173, 71, .2) !important;
+      }
+      #drop.upload.done .pick {
+        border-color: #cfd6e4 !important;
+        background: #fff !important;
+        color: #213153 !important;
+      }
+    `,
+    'vloot-analyse-intern': `
+      .drop-zone:not(.has-file):hover, .drop-zone.dragover:not(.has-file) {
+        border-color: #f59e0b !important;
+        background: #fff8e8 !important;
+        box-shadow: 0 0 0 3px rgba(245, 158, 11, .2), 0 0 16px rgba(245, 158, 11, .3) !important;
+      }
+      .drop-zone.has-file {
+        border-color: #70ad47 !important;
+        background: #edf8e9 !important;
+        box-shadow: 0 0 0 3px rgba(112, 173, 71, .18), 0 0 14px rgba(112, 173, 71, .2) !important;
+      }
+      .filePickButton:hover {
+        border-color: #f59e0b !important;
+        box-shadow: 0 0 0 3px rgba(245, 158, 11, .2) !important;
+      }
+      .drop-zone.has-file .filePickButton {
+        border-color: #cfd6e4 !important;
+        background: #fff !important;
+        color: #213153 !important;
+        box-shadow: none !important;
+      }
+    `,
+  }
   let overrides = document.getElementById('traxall-app-overrides')
   if (!overrides) {
     overrides = document.createElement('style')
@@ -341,18 +396,101 @@ function installFrameBridge(frameWindow, tool) {
     document.head.append(overrides)
   }
 
-  const hideUploadRules = tool.hideUploads.length
-    ? `${tool.hideUploads.join(', ')} { display: none !important; }`
-    : ''
   overrides.textContent = `
+    :root {
+      --blue: #213153 !important;
+      --dark: #18243d !important;
+      --orange: #f59e0b !important;
+      --green: #16875d !important;
+      --soft: #f8faff !important;
+      --line: #cfd6e4 !important;
+      --ink: #202633 !important;
+      --tx-blue: #213153 !important;
+      --tx-blue-dark: #18243d !important;
+      --tx-orange: #f59e0b !important;
+      --tx-green: #16875d !important;
+      --tx-soft: #f8faff !important;
+      --tx-line: #cfd6e4 !important;
+      --tx-muted: #667085 !important;
+    }
     html, body { min-height: 100%; }
-    body { margin: 0 !important; padding: 14px !important; background: #f3f6fa !important; }
+    body {
+      margin: 0 !important;
+      padding: 14px !important;
+      background: #f5f7fa !important;
+      color: #202633 !important;
+      font-family: Arial, sans-serif !important;
+    }
     .tools-back-link, .back, #brandHeader, .header-space, header.header,
-    section.box.brand, body > .header, .wrapper > header.header, .top-title-row {
+    section.box.brand, body > .header, .wrapper > header.header,
+    .top-title-row, .header-bar, .brandHeader, .topbar,
+    .wrapper > header.box.header, .container > h1 {
       display: none !important;
     }
-    ${hideUploadRules}
+    h1, h2, h3 { color: #213153; }
+    input, select, textarea {
+      border-color: #cfd6e4;
+      border-radius: 7px;
+      color: #202633;
+    }
+    button { border-radius: 8px; }
+    button:focus-visible, input:focus-visible, select:focus-visible,
+    textarea:focus-visible {
+      outline: 3px solid rgba(245, 158, 11, .38);
+      outline-offset: 2px;
+    }
+    .panel, .box, .panel-card, .card {
+      border-color: #cfd6e4;
+      border-radius: 10px;
+    }
+    body > .wrapper, body > main, body > .main, body > .container {
+      box-sizing: border-box !important;
+      width: 100% !important;
+      max-width: 1500px !important;
+      margin: 0 auto !important;
+    }
+    .wrapper > .manuals { margin-top: 0 !important; }
+    .tool-guide-icon { width: 28px; height: 28px; flex: 0 0 28px; object-fit: contain; }
+    .tool-guide-label { flex: 1; text-align: left; }
+    ${toolWidthOverrides[toolId] || ''}
+    th { background-color: #213153; }
+    .traxall-excel-export {
+      background: #16875d !important;
+      border-color: #16875d !important;
+      color: #fff !important;
+    }
+    .traxall-excel-export:not(:disabled):hover {
+      background: #116b4a !important;
+      border-color: #116b4a !important;
+    }
+    .traxall-excel-export::before {
+      content: none !important;
+      display: none !important;
+    }
+    .traxall-excel-export:disabled {
+      background: #16875d !important;
+      border-color: #16875d !important;
+      color: #fff !important;
+      cursor: not-allowed !important;
+      opacity: .55 !important;
+      box-shadow: none !important;
+    }
+    .traxall-excel-icon {
+      width: 20px;
+      height: 20px;
+      margin-right: 8px;
+      object-fit: contain;
+      vertical-align: middle;
+    }
+    #contractExport img, #expiryExport img, #statusPanel #export img,
+    #payrollExport img, #auditExport img {
+      order: -1;
+    }
   `
+
+  installExcelExportButtons(frameWindow, toolId)
+  installUploadCompletionLabel(frameWindow, toolId)
+  if (toolId === guidesTool.id) installManualIcons(frameWindow)
 
   const originalFetch = frameWindow.fetch.bind(frameWindow)
   frameWindow.fetch = (input, options) => {
@@ -364,53 +502,16 @@ function installFrameBridge(frameWindow, tool) {
   }
 }
 
-function requiredUploadStatus(requirement, files) {
-  return requirement.anyOf.some((key) => files[key])
-}
-
 function App() {
   const [activeTool, setActiveTool] = useState(tools[0])
-  const [files, setFiles] = useState({})
   const [frameStatus, setFrameStatus] = useState('')
-  const loadedTool = useRef(null)
-
-  function chooseFile(slotKey, file) {
-    const upload = uploadByKey.get(slotKey)
-    if (!upload || !file) return
-
-    const allowedExtensions = upload.accept.split(',').map((extension) => extension.trim().toLowerCase())
-    const fileName = file.name.toLowerCase()
-    if (!allowedExtensions.some((extension) => fileName.endsWith(extension))) {
-      setFrameStatus(`${upload.label}: bestandstype niet toegestaan (${upload.accept}).`)
-      return
-    }
-
-    const nextFiles = { ...files, [slotKey]: file }
-    setFiles(nextFiles)
-    setFrameStatus('')
-
-    if (loadedTool.current === activeTool.id) {
-      try {
-        assignFileToFrame(activeTool, slotKey, file, nextFiles)
-      } catch (error) {
-        setFrameStatus(error.message)
-      }
-    }
-  }
 
   function handleFrameLoad() {
     const frameWindow = document.querySelector('#tool-frame')?.contentWindow
     if (!frameWindow) return
 
     try {
-      installFrameBridge(frameWindow, activeTool)
-      loadedTool.current = activeTool.id
-
-      for (const slotKey of Object.keys(activeTool.fileInputs)) {
-        const file = files[slotKey]
-          || (activeTool.fileFallbacks?.[slotKey] || []).map((key) => files[key]).find(Boolean)
-        if (file) assignFileToFrame(activeTool, slotKey, file, files)
-      }
+      installFrameBridge(frameWindow, activeTool.id)
       setFrameStatus('')
     } catch (error) {
       setFrameStatus(error.message)
@@ -419,20 +520,8 @@ function App() {
 
   function selectTool(tool) {
     if (tool.id === activeTool.id) return
-    loadedTool.current = null
     setFrameStatus('')
     setActiveTool(tool)
-  }
-
-  function handleUploadChange(slotKey, event) {
-    const file = event.target.files?.[0]
-    chooseFile(slotKey, file)
-    event.target.value = ''
-  }
-
-  function handleDrop(slotKey, event) {
-    event.preventDefault()
-    chooseFile(slotKey, event.dataTransfer.files?.[0])
   }
 
   const frameSrc = `${import.meta.env.BASE_URL}tools/${activeTool.id}/index.html`
@@ -458,61 +547,26 @@ function App() {
             </button>
           ))}
         </nav>
-        <div className="sidebar-footer">TraXall Tools App</div>
+        <button
+          className={`guides-button${activeTool.id === guidesTool.id ? ' active' : ''}`}
+          type="button"
+          title={guidesTool.label}
+          aria-current={activeTool.id === guidesTool.id ? 'page' : undefined}
+          onClick={() => selectTool(guidesTool)}
+        >
+          <img src={guidesTool.icon} alt="" />
+          <span>{guidesTool.label}</span>
+        </button>
       </aside>
 
       <main className="workspace-main">
-        <header className="shared-files">
-          <div className="shared-files-heading">
-            <div>
-              <h1>Bestanden</h1>
-              <p>Upload een bestand één keer; de relevante tools gebruiken dezelfde selectie.</p>
-            </div>
-            <span className="local-files-note">Bestanden blijven lokaal in deze browser</span>
-          </div>
-          <div className="upload-grid">
-            {uploads.map((upload) => (
-              <label
-                className={`upload-slot${files[upload.key] ? ' has-file' : ''}`}
-                key={upload.key}
-                onDragOver={(event) => event.preventDefault()}
-                onDrop={(event) => handleDrop(upload.key, event)}
-              >
-                <span className="upload-symbol" aria-hidden="true">+</span>
-                <span className="upload-copy">
-                  <strong>{upload.label}</strong>
-                  <small>{files[upload.key]?.name || 'Bestand kiezen'}</small>
-                </span>
-                <input
-                  type="file"
-                  accept={upload.accept}
-                  aria-label={`Upload ${upload.label}`}
-                  onChange={(event) => handleUploadChange(upload.key, event)}
-                />
-              </label>
-            ))}
-          </div>
-        </header>
-
-        <section className="active-tool-bar" aria-label={`Benodigde bestanden voor ${activeTool.label}`}>
+        <header className="tool-banner">
           <div className="active-tool-title">
             <img src={activeTool.icon} alt="" />
-            <h2>{activeTool.label}</h2>
-          </div>
-          <div className="required-files">
-            <strong>Benodigde bestanden:</strong>
-            {activeTool.required.length ? activeTool.required.map((requirement) => (
-              <span
-                className={`required-file${requiredUploadStatus(requirement, files) ? ' ready' : ''}`}
-                key={requirement.label}
-              >
-                <span aria-hidden="true">{requiredUploadStatus(requirement, files) ? '✓' : '○'}</span>
-                {requirement.label}
-              </span>
-            )) : <span className="required-file ready">Geen bestanden nodig</span>}
+            <h1>{activeTool.label}</h1>
           </div>
           {frameStatus && <p className="frame-status" role="status">{frameStatus}</p>}
-        </section>
+        </header>
 
         <section className="tool-view" aria-label={`${activeTool.label} werkruimte`}>
           <iframe

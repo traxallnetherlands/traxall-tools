@@ -318,6 +318,62 @@
 .plate-box label{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;width:100%;height:100%;margin:0;text-align:center;line-height:1.2}
 .plate-box input[type="checkbox"]{width:15px;height:15px;margin:0;flex:0 0 15px}
 .export::before{width:20px;height:20px;content:"";background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='3' fill='%23217346'/%3E%3Cpath fill='white' d='M5 5h7v14H5zm8 2h6v2h-6zm0 4h6v2h-6zm0 4h6v2h-6zM7 8l1.4 2.5L9.8 8h1.7l-2.2 4 2.3 4H9.9l-1.5-2.6L6.9 16H5.2l2.3-4-2.2-4z'/%3E%3C/svg%3E") center/contain no-repeat;}</style>
+<style>
+  .workspace {
+    grid-template-columns: minmax(0, 29fr) minmax(360px, 40fr) minmax(0, 29fr);
+    grid-template-rows: 270px 150px;
+  }
+  .process-card {
+    grid-row: 1 / 3;
+    display: flex;
+    flex-direction: column;
+  }
+  .process-card .process-body {
+    height: auto;
+    flex: 1;
+    justify-content: center;
+    gap: 12px;
+  }
+  .action-row {
+    grid-template-columns: 1fr;
+    width: min(100%, 300px);
+    margin: 0 auto;
+  }
+  .process-body .action-row button,
+  .process-body > .export {
+    width: 100%;
+    max-width: 300px;
+  }
+  .process-body > .export {
+    height: 44px;
+    min-height: 44px;
+    flex: 0 0 44px;
+  }
+  .manual-card {
+    display: none;
+  }
+  @media (max-width: 1100px) {
+    .workspace {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-rows: 270px 150px auto;
+    }
+    .files-card { grid-column: 1; grid-row: 1; }
+    .period-card { grid-column: 1; grid-row: 2; }
+    .settings-card { grid-column: 2; grid-row: 1 / 3; }
+    .process-card { grid-column: 1 / 3; grid-row: 3; }
+  }
+  @media (max-width: 700px) {
+    .workspace {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto;
+    }
+    .files-card, .period-card, .settings-card, .process-card {
+      grid-column: 1;
+      grid-row: auto;
+    }
+    .process-card .process-body { min-height: 360px; }
+  }
+</style>
 </head>
 <body>
   <div class="wrapper">
@@ -327,7 +383,7 @@
       <a class="tools-back-link" href="https://traxallnetherlands.github.io/traxall-tools/">&lt; Terug naar TraXall Tools</a>
     </div>
 
-    <div class="workspace"><section class="panel-card files-card"><div class="panel-title">1. Bestanden</div><div class="panel-body uploads"><div class="upload" id="boxAcc"><b>Kostenexport</b><input type="file" id="accFile" accept=".xlsx,.xls"><label class="fileButton" for="accFile">Selecteer of sleep bestand</label></div><div class="upload" id="boxFleet"><b>Full Fleetoverview</b><input type="file" id="fleetFile" accept=".xlsx,.xls"><label class="fileButton" for="fleetFile">Selecteer of sleep bestand</label></div></div></section><section class="panel-card period-card"><div class="panel-title">2. Periode</div><div class="panel-body period-controls"><div class="date-field"><label>Vanaf</label><input id="fromDate" type="date"></div><div class="date-field"><label>Tot en met</label><input id="toDate" type="date"></div></div></section><section class="panel-card settings-card"><div class="panel-title">3. Instellingen</div><div class="panel-body setting-list"><div class="setting-box"><label>Inactieve auto's: status sinds negeren binnen:</label><input type="number" id="ignoreInactiveMonths" value="1" step="0.5" min="0"><span class="unit">Maand(en)</span></div><div class="setting-box"><label>Actieve auto's: status sinds negeren binnen:</label><input type="number" id="ignoreActiveMonths" value="0.5" step="0.5" min="0"><span class="unit">Maand(en)</span></div><div class="setting-box"><label>Leasetarief verschil negeren binnen:</label><input type="number" id="ignoreLeaseDiff" value="0.05" step="0.01" min="0"><span class="unit">Euro</span></div><div class="setting-box"><label>Eigen risico klant:</label><input type="number" id="ownRiskAmount" value="0" step="5" min="0"><span class="unit">Euro</span></div><div class="setting-box"><label>Contractaanpassingen negeren binnen:</label><input type="number" id="ignoreContractAdj" value="0" step="1" min="0"><span class="unit">Euro</span></div><div class="damage-tools"><div class="damage-row"><div class="damage-title">Kosten negeren:</div><div class="damage-box"><div class="checkbox-grid"><label class="checkbox-label"><input type="checkbox" class="damage-ignore" value="Bandenschade"> Bandenschade</label><label class="checkbox-label"><input type="checkbox" class="damage-ignore" value="Diefstal"> Diefstal</label><label class="checkbox-label"><input type="checkbox" class="damage-ignore" value="Eigen risico"> Eigen risico</label><label class="checkbox-label"><input type="checkbox" class="damage-ignore" value="Onderhoud doorbelast"> Onderhoud doorbelast</label><label class="checkbox-label"><input type="checkbox" class="damage-ignore" value="Overige schadekosten"> Overige schadekosten</label><label class="checkbox-label"><input type="checkbox" class="damage-ignore" value="Ruitschade"> Ruitschade</label><label class="checkbox-label"><input type="checkbox" class="damage-ignore" value="Schade"> Schade</label><label class="checkbox-label replacement-transport-option"><input type="checkbox" class="damage-ignore" id="ignoreReplacementTransport" value="Vervangend vervoer"> Vervangend vervoer</label></div></div></div><div class="plate-box"><label>Kenteken strepen<input type="checkbox" id="plateHyphens"></label></div></div></div></section><section class="panel-card process-card"><div class="panel-title">4. Verwerken</div><div class="panel-body process-body"><div class="languageField"><label>Taal controle</label><div class="languageButtons"><button class="flagButton selected" id="langNl" data-lang="nl"><img src="vlag-nl.png"></button><button class="flagButton" id="langEn" data-lang="en"><img src="vlag-eng.png"></button></div></div><div class="action-row"><button id="matchBtn" class="primary" disabled>Verwerken</button><button id="clearBtn" class="secondary">Wissen</button></div><button id="downloadBtn" class="export" disabled><span>Exporteren naar Excel</span></button><div id="message" class="msg"></div></div></section><section class="panel-card manual-card"><div class="panel-body manual-body"><a class="manual-link" href="https://traxallnetherlands.github.io/traxalltools-handleiding/" target="_blank" rel="noopener noreferrer">Handleiding</a></div></section></div>
+    <div class="workspace"><section class="panel-card files-card"><div class="panel-title">1. Bestanden</div><div class="panel-body uploads"><div class="upload" id="boxAcc"><b>Kostenexport</b><input type="file" id="accFile" accept=".xlsx,.xls"><label class="fileButton" for="accFile">Selecteer of sleep bestand</label></div><div class="upload" id="boxFleet"><b>Full Fleetoverview</b><input type="file" id="fleetFile" accept=".xlsx,.xls"><label class="fileButton" for="fleetFile">Selecteer of sleep bestand</label></div></div></section><section class="panel-card period-card"><div class="panel-title">2. Periode</div><div class="panel-body period-controls"><div class="date-field"><label>Vanaf</label><input id="fromDate" type="date"></div><div class="date-field"><label>Tot en met</label><input id="toDate" type="date"></div></div></section><section class="panel-card settings-card"><div class="panel-title">3. Instellingen</div><div class="panel-body setting-list"><div class="setting-box"><label>Inactieve auto's: status sinds negeren binnen:</label><input type="number" id="ignoreInactiveMonths" value="1" step="0.5" min="0"><span class="unit">Maand(en)</span></div><div class="setting-box"><label>Actieve auto's: status sinds negeren binnen:</label><input type="number" id="ignoreActiveMonths" value="0.5" step="0.5" min="0"><span class="unit">Maand(en)</span></div><div class="setting-box"><label>Leasetarief verschil negeren binnen:</label><input type="number" id="ignoreLeaseDiff" value="0.05" step="0.01" min="0"><span class="unit">Euro</span></div><div class="setting-box"><label>Eigen risico klant:</label><input type="number" id="ownRiskAmount" value="0" step="5" min="0"><span class="unit">Euro</span></div><div class="setting-box"><label>Contractaanpassingen negeren binnen:</label><input type="number" id="ignoreContractAdj" value="0" step="1" min="0"><span class="unit">Euro</span></div><div class="damage-tools"><div class="damage-row"><div class="damage-title">Kosten negeren:</div><div class="damage-box"><div class="checkbox-grid"><label class="checkbox-label"><input type="checkbox" class="damage-ignore" value="Bandenschade"> Bandenschade</label><label class="checkbox-label"><input type="checkbox" class="damage-ignore" value="Diefstal"> Diefstal</label><label class="checkbox-label"><input type="checkbox" class="damage-ignore" value="Eigen risico"> Eigen risico</label><label class="checkbox-label"><input type="checkbox" class="damage-ignore" value="Onderhoud doorbelast"> Onderhoud doorbelast</label><label class="checkbox-label"><input type="checkbox" class="damage-ignore" value="Overige schadekosten"> Overige schadekosten</label><label class="checkbox-label"><input type="checkbox" class="damage-ignore" value="Ruitschade"> Ruitschade</label><label class="checkbox-label"><input type="checkbox" class="damage-ignore" value="Schade"> Schade</label><label class="checkbox-label replacement-transport-option"><input type="checkbox" class="damage-ignore" id="ignoreReplacementTransport" value="Vervangend vervoer"> Vervangend vervoer</label></div></div></div><div class="plate-box"><label>Kenteken strepen<input type="checkbox" id="plateHyphens"></label></div></div></div></section><section class="panel-card process-card"><div class="panel-title">4. Verwerken</div><div class="panel-body process-body"><div class="languageField"><label>Taal controle</label><div class="languageButtons"><button class="flagButton selected" id="langNl" data-lang="nl"><img src="vlag-nl.png"></button><button class="flagButton" id="langEn" data-lang="en"><img src="vlag-eng.png"></button></div></div><div class="action-row"><button id="matchBtn" class="primary" disabled>Verwerken</button><button id="clearBtn" class="secondary">Wissen</button></div><button id="downloadBtn" class="export" disabled><span>Exporteren naar Excel</span></button><div id="message" class="msg"></div></div></section></div>
     <div class="bottom-container">
       <h2 id="resultsHeading">5. Resultaten</h2><div class="category-tabs"><button class="category-tab active" data-category="active">Actief/Inactief gefactureerd</button><button class="category-tab" data-category="lease">Afwijkingen leasetarief</button><button class="category-tab" data-category="damage">Schades en vervangend vervoer</button><button class="category-tab" data-category="variable">Diverse kosten</button></div><div id="result">
         <p style="color: #666; font-style: italic; margin-top: 15px;">Er zijn nog geen bestanden verwerkt. Upload de data en klik op Verwerken.</p>
