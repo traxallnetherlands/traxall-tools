@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="nl">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Factuurverwerking</title>
+    <link rel="stylesheet" href="./styles.css">
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <main class="tool-app">
+      <section id="selection-screen" class="panel">
+        <div class="section-heading">
+          <div>
+            <h1>Kies uploadwijze</h1>
+            <p>Selecteer de leverancier waarvan je de factuurregels wilt verwerken.</p>
+          </div>
+        </div>
+        <div id="supplier-options" class="supplier-grid" aria-label="Leveranciers"></div>
+      </section>
+
+      <section id="workflow-screen" class="workflow-screen" hidden>
+        <button id="back-button" class="back-button" type="button">← Kies een andere uploadwijze</button>
+        <section class="panel workflow-panel">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">Geselecteerde uploadwijze</p>
+              <h1 id="workflow-title"></h1>
+            </div>
+          </div>
+          <div id="not-implemented" class="placeholder-panel" hidden>
+            <p>Deze uploadwijze is nog niet ingericht.</p>
+          </div>
+          <div id="upload-controls" class="workflow-controls" hidden>
+            <div id="upload-fields" class="upload-fields"></div>
+            <div class="action-buttons">
+              <button id="process-button" class="primary-button" type="button" disabled>Verwerken</button>
+              <button id="exportButton" class="export-button" type="button" disabled>Excel export</button>
+            </div>
+            <p id="operation-status" class="operation-status" role="status" aria-live="polite"></p>
+          </div>
+        </section>
+
+        <section id="results-panel" class="panel results-panel" hidden>
+          <div class="results-heading">
+            <h2>Resultaten</h2>
+            <p id="results-count">Nog geen resultaten</p>
+          </div>
+          <p id="results-warning" class="results-warning" role="status" aria-live="polite" hidden></p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr id="results-header"></tr></thead>
+              <tbody id="results-body"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+    </main>
+  </body>
+</html>

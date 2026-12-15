@@ -20,6 +20,7 @@ Other RDW requests are reused when their request parameters match.
 - RDW Datacheck
 - Vloot Analyse Intern
 - Factuurcontrole
+- Factuurverwerking
 - Kostenrapportage
 - Inhoudingen
 - Mutatierapportage

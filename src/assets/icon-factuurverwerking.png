@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title description">
+  <title id="title">Factuurverwerking</title>
+  <desc id="description">Een factuur met een oranje symbool voor automatische verwerking.</desc>
+  <circle cx="256" cy="256" r="248" fill="#F0F3F6"/>
+
+  <path d="M157 92h151l62 62v211a20 20 0 0 1-20 20H157a20 20 0 0 1-20-20V112a20 20 0 0 1 20-20Z"
+        fill="#FFF"/>
+  <path d="M157 92h151M370 154v211a20 20 0 0 1-20 20H157a20 20 0 0 1-20-20V112a20 20 0 0 1 20-20"
+        fill="none" stroke="#09294A" stroke-linejoin="round" stroke-width="18"/>
+  <path d="M308 83v71h71Z" fill="#FF8A00"/>
+
+  <text x="169" y="225" fill="#FF8A00" font-family="Arial, Helvetica, sans-serif" font-size="94" font-weight="700">€</text>
+  <path d="M171 260h137M171 301h117M171 342h83"
+        fill="none" stroke="#09294A" stroke-linecap="round" stroke-width="16"/>
+
+  <circle cx="362" cy="365" r="70" fill="#FF8A00"/>
+  <path d="M336 351a32 32 0 0 1 52-14l10 10m0 0v-19m0 19h-19M388 379a32 32 0 0 1-52 14l-10-10m0 0v19m0-19h19"
+        fill="none" stroke="#FFF" stroke-linecap="round" stroke-linejoin="round" stroke-width="11"/>
+</svg>

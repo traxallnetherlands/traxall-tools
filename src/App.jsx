@@ -3,6 +3,7 @@ import logo from './assets/logo-traxall-tools.png'
 import rdwIcon from './assets/icon-rdw-datacheck.png'
 import fleetIcon from './assets/icon-vloot-analyse-intern.png'
 import invoiceIcon from './assets/icon-factuurcontrole.png'
+import invoiceProcessingIcon from './assets/icon-factuurverwerking.png'
 import costsIcon from './assets/icon-kostenrapportage.png'
 import deductionsIcon from './assets/icon-inhoudingen.png'
 import changesIcon from './assets/icon-mutatierapportage.png'
@@ -12,6 +13,11 @@ import matrixIcon from './assets/icon-contractwijziging-matrixcontrole.png'
 import mileageIcon from './assets/icon-update-kilometerstanden.png'
 import guidesIcon from './assets/icon-handleidingen.png'
 import excelLogo from './assets/logo-excel.png'
+import alphabetLogo from './assets/Logo-Alphabet.png'
+import arvalLogo from './assets/Logo-Arval.webp'
+import athlonLogo from './assets/Logo-Athlon.png'
+import easyrentLogo from './assets/Logo-Easyrent.png'
+import wagenplanLogo from './assets/Logo-Wagenplan.png'
 import './App.css'
 
 const tools = [
@@ -24,12 +30,14 @@ const tools = [
   { id: 'aantallenvoorfacturen', label: 'Aantallen voor facturen', icon: countsIcon },
   { id: 'btw-correctie', label: 'BTW-correctie', icon: vatIcon },
   { id: 'contractwijziging-matrixcontrole', label: 'Contractwijziging Matrixcontrole', icon: matrixIcon },
+  { id: 'factuurverwerking', label: 'Factuurverwerking', icon: invoiceProcessingIcon },
   { id: 'update-kilometerstanden', label: 'Update kilometerstanden', icon: mileageIcon },
 ]
 const guidesTool = { id: 'handleidingen', label: 'Handleidingen', icon: guidesIcon }
 const excelExportSelectors = {
   'rdw-datacheck': ['#exportButton'],
   factuurcontrole: ['#downloadBtn'],
+  factuurverwerking: ['#exportButton'],
   inhoudingen: ['#exportBtn'],
   mutatierapportage: ['#exportBtn'],
   'aantallenvoorfacturen': ['#btn-process'],
@@ -530,7 +538,16 @@ function App() {
     setActiveTool(tool)
   }
 
-  const frameSrc = `${import.meta.env.BASE_URL}tools/${activeTool.id}/index.html`
+  const invoiceProcessingLogos = new URLSearchParams({
+    arval: arvalLogo,
+    alphabet: alphabetLogo,
+    athlon: athlonLogo,
+    easyrent: easyrentLogo,
+    wagenplan: wagenplanLogo,
+  })
+  const frameSrc = activeTool.id === 'factuurverwerking'
+    ? `${import.meta.env.BASE_URL}tools/${activeTool.id}/index.html?${invoiceProcessingLogos}`
+    : `${import.meta.env.BASE_URL}tools/${activeTool.id}/index.html`
 
   return (
     <div className="workspace-shell">
