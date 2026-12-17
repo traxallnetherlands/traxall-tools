@@ -578,7 +578,166 @@ export function mapAthlonRows(records, { supplierName = 'Athlon' } = {}) {
   })
 }
 
+// Easyrent levert een bestand zonder kolomkoppen met recordtypes in kolom 1:
+// T10 = factuurkop, T20 = voertuig/periode, T25 = schadedatum, T50 = kostenregel.
+// Alleen T50-regels worden output; T10/T20 worden doorgevuld, net als in het Querybook.
+const EASYRENT_COLUMNS = 9
+
+function easyrentType(cells) {
+  return textValue(cells?.[0]).toUpperCase()
+}
+
+export function findEasyrentHeaderIndex(rows) {
+  const types = new Set(rows.map(easyrentType))
+  return types.has('T10') && types.has('T50') ? 0 : -1
+}
+
+export function parseEasyrentWorksheetRows(rows, sourceName = 'bestand') {
+  if (findEasyrentHeaderIndex(rows) < 0) {
+    throw new Error(
+      `Geen Easyrent-regels gevonden in ${sourceName}. Verwacht regels met recordtype T10 en T50 in de eerste kolom.`,
+    )
+  }
+  // Lege regels (en een eventuele kopregel 'Kolom1') vallen weg vóór het bepalen van de
+  // voorgaande regel, zoals in het Querybook.
+  return rows
+    .filter((cells) => easyrentType(cells) && easyrentType(cells) !== 'KOLOM1')
+    .map((cells) => Array.from({ length: EASYRENT_COLUMNS }, (_, index) => cells[index] ?? ''))
+}
+
+// Verwerkt 1-6-2026, 01-06-2026, tekst als '30-05-2026  Bekeuringen  Niet CJIB' en Excel-datums.
+function easyrentDateParts(value) {
+  if (!hasValue(value)) return null
+  if (typeof value === 'string') {
+    const firstPart = value.trim().split(/\s+/)[0]
+    const match = firstPart.match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/)
+    if (match) return validDateParts(Number(match[3]), Number(match[2]), Number(match[1]))
+  }
+  return parseDateParts(value)
+}
+
+function dateValue(parts) {
+  return parts ? Date.UTC(parts.year, parts.month - 1, parts.day) : null
+}
+
+function datePartsFromUtc(time) {
+  const date = new Date(time)
+  return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() }
+}
+
+function startOfPreviousMonth(parts) {
+  return datePartsFromUtc(Date.UTC(parts.year, parts.month - 2, 1))
+}
+
+function endOfPreviousMonth(parts) {
+  return datePartsFromUtc(Date.UTC(parts.year, parts.month - 1, 0))
+}
+
+function easyrentVatRate(code, product) {
+  if (code === 'H') return 21
+  if (code === '0') return 0
+  if (product.startsWith('reeds eerder gefactureerd')) return 21
+  return null
+}
+
+export function mapEasyrentRows(records) {
+  const results = []
+  let invoice = { number: '', date: null, account: '' }
+  let vehicle = { plate: '', start: null, end: null }
+
+  records.forEach((cells, index) => {
+    const type = easyrentType(cells)
+    if (type === 'T10') {
+      invoice = { number: textValue(cells[1]), date: easyrentDateParts(cells[2]), account: textValue(cells[3]) }
+      return
+    }
+    if (type === 'T20') {
+      vehicle = { plate: textValue(cells[2]), start: easyrentDateParts(cells[4]), end: easyrentDateParts(cells[6]) }
+      return
+    }
+    if (type !== 'T50') return
+
+    const sourceProduct = textValue(cells[1])
+    const product = sourceProduct.toLowerCase()
+    const isFeeForFine = product.startsWith('administratiekosten bekeuring')
+    const isFine = product.startsWith('bekeuring')
+    const isOwnRisk = product === 'eigen risico schade' || product === 'eigen risico'
+
+    // Uitzonderingen: bekeuring en administratiekosten bekeuring nemen de datum uit de
+    // T50-regel zelf, eigen risico uit de direct voorafgaande T25-regel. Overige regels
+    // krijgen de laatste dag van de maand vóór de factuurdatum.
+    let lineDate = null
+    if (isFeeForFine || isFine) {
+      lineDate = easyrentDateParts(cells[2])
+    } else if (isOwnRisk) {
+      const previous = records[index - 1]
+      lineDate = easyrentType(previous) === 'T25' ? easyrentDateParts(previous[2]) : null
+    } else if (invoice.date) {
+      lineDate = endOfPreviousMonth(invoice.date)
+    }
+
+    let startDate = lineDate
+    let endDate = lineDate
+    if (!isFeeForFine && !isFine && !isOwnRisk && invoice.date) {
+      const invoiceTime = dateValue(invoice.date)
+      if (vehicle.start) {
+        startDate = dateValue(vehicle.start) < invoiceTime ? startOfPreviousMonth(invoice.date) : vehicle.start
+      }
+      if (vehicle.end) {
+        endDate = dateValue(vehicle.end) > invoiceTime ? endOfPreviousMonth(invoice.date) : vehicle.end
+      }
+    }
+
+    const vatCode = textValue(cells[4]).toUpperCase()
+    const amount = parseNumber(cells[3])
+    const vatRate = easyrentVatRate(vatCode, product)
+    const vatAmount = amount === null || vatRate === null ? '' : roundMoney(amount * vatRate / 100)
+    const total = vatAmount === '' ? '' : roundMoney(amount + vatAmount)
+    const costType = isFine ? 'Bekeuring' : sourceProduct
+    const plate = vehicle.plate.replace(/-/g, '')
+    // Commentaire bevat altijd de volledige omschrijving uit het bronbestand, bij een
+    // bekeuring dus inclusief referentie en kenteken.
+    const commentParts = [sourceProduct]
+    if (vatRate === null) commentParts.push(`BTW-code niet herkend: ${textValue(cells[4])}`)
+
+    results.push({
+      values: [
+        'Easyrent',
+        invoice.account,
+        invoice.number,
+        plate,
+        costType,
+        costType,
+        formatDateParts(invoice.date),
+        formatDateParts(startDate),
+        formatDateParts(endDate),
+        '',
+        '',
+        '',
+        amount ?? '',
+        vatRate ?? '',
+        vatAmount,
+        total,
+        commentParts.join(' - '),
+      ],
+      missingPlate: !plate,
+      missingAmount: amount === null,
+      missingVatRate: vatRate === null,
+      invalidDateCount: [invoice.date, startDate, endDate].filter((parts) => !parts).length,
+    })
+  })
+  return results
+}
+
 export const SUPPLIER_PROCESSORS = {
+  easyrent: {
+    name: 'Easyrent',
+    rawValues: true,
+    findHeaderIndex: findEasyrentHeaderIndex,
+    parseRows: parseEasyrentWorksheetRows,
+    mapRows: mapEasyrentRows,
+    missingSheetMessage: (fileName) => `Geen werkblad met Easyrent-regels (recordtypes T10 en T50) gevonden in ${fileName}.`,
+  },
   'athlon-wagenplan': {
     name: 'Athlon / Wagenplan',
     rawValues: true,

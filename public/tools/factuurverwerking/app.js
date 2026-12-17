@@ -34,7 +34,13 @@ const uploadModes = [
     ],
     fields: [{ id: 'factuurregels', label: 'Factuurregels', multiple: true }],
   },
-  { id: 'easyrent', name: 'Easyrent', logo: logoParams.get('easyrent'), implemented: false, fields: [] },
+  {
+    id: 'easyrent',
+    name: 'Easyrent',
+    logo: logoParams.get('easyrent'),
+    implemented: true,
+    fields: [{ id: 'factuurregels', label: 'Factuurregels', multiple: true }],
+  },
 ]
 
 const selectionScreen = document.getElementById('selection-screen')

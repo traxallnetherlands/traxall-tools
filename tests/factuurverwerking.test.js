@@ -5,9 +5,12 @@ import {
   findAlphabetHeaderIndex,
   findArvalHeaderIndex,
   findAthlonHeaderIndex,
+  findEasyrentHeaderIndex,
   formatShortDate,
   mapAthlonRows,
+  mapEasyrentRows,
   parseAthlonWorksheetRows,
+  parseEasyrentWorksheetRows,
   mapAlphabetRows,
   mapArvalRows,
   parseAlphabetWorksheetRows,
@@ -317,4 +320,58 @@ test('handles Athlon fines, numeric DATUM without leading zero and month ends', 
   assert.equal(fine.values[7], '1-12-2026')
   assert.equal(fine.values[8], '31-12-2026')
   assert.equal(SUPPLIER_PROCESSORS['athlon-wagenplan'].rawValues, true)
+})
+
+test('maps Easyrent T50 lines with invoice and vehicle context like the Querybook', () => {
+  const rows = [
+    ['T00', '07-12-2026', '09:31', 'CSV-standaard', 'EasyRent20261207093119.CSV', 8],
+    ['T10', '605596', '01-12-2026', '1400357', 'Huur', '-471,90'],
+    ['T20', '703512', 'GHP-59-B', '', '15-10-2026', '09:00', '11-11-2026', '14:15', '-471,90'],
+    ['T50', 'Zakelijk maandtarief', '', '-390,00', 'H', 0, 0],
+    ['T50', 'Reeds eerder gefactureerd: artikelen', '', '-300', '', 0, 0],
+    ['T50', 'Onbekende regel', '', '10', 'X', 0, 0],
+    ['T10', '716036', '06-11-2026', '1400357', 'Bekeuring', '-93,04'],
+    ['T20', '706665', 'GPP-62-G', '', '02-03-2026', '09:00', '04-01-2027', '09:00', '-93,04'],
+    ['T50', 'Bekeuring REST002601692022        HSV67H 063990', '31-07-2026  Bekeuringen  Niet CJIB', '-83,04', '0', 0, 0],
+    ['T50', 'Administratiekosten bekeuring', '31-07-2026  Bekeuringen  Niet CJIB', '-10', 'H', 0, 0],
+  ]
+  assert.equal(findEasyrentHeaderIndex(rows), 0)
+  assert.equal(findEasyrentHeaderIndex([['factuurnr', 'bedrag']]), -1)
+  const results = mapEasyrentRows(parseEasyrentWorksheetRows(rows))
+
+  assert.equal(results.length, 5)
+  assert.deepEqual(results[0].values, [
+    'Easyrent', '1400357', '605596', 'GHP59B', 'Zakelijk maandtarief', 'Zakelijk maandtarief',
+    '1-12-2026', '1-11-2026', '11-11-2026', '', '', '', -390, 21, -81.9, -471.9, 'Zakelijk maandtarief',
+  ])
+  assert.equal(results[1].values[13], 21)
+  assert.equal(results[2].values[13], '')
+  assert.equal(results[1].values[16], 'Reeds eerder gefactureerd: artikelen')
+  assert.equal(results[2].values[16], 'Onbekende regel - BTW-code niet herkend: X')
+  assert.equal(results[2].missingVatRate, true)
+
+  const [fine, fee] = results.slice(3)
+  assert.deepEqual(fine.values.slice(3, 9), ['GPP62G', 'Bekeuring', 'Bekeuring', '6-11-2026', '31-7-2026', '31-7-2026'])
+  assert.deepEqual(fine.values.slice(12), [-83.04, 0, 0, -83.04, 'Bekeuring REST002601692022        HSV67H 063990'])
+  assert.equal(fee.values[4], 'Administratiekosten bekeuring')
+  assert.equal(fee.values[7], '31-7-2026')
+  assert.equal(fee.values[16], 'Administratiekosten bekeuring')
+})
+
+test('uses the preceding T25 date for Easyrent own risk and Excel dates for the context', () => {
+  const rows = [
+    ['T10', 700001, 46357, 1400357, 'Schade', 250],
+    ['T20', 700002, 'AB-12-CD', '', 46300, 0.375, 46400, 0.375, 250],
+    ['T25', 'Schade', 46310],
+    ['T50', 'Eigen risico schade', '', 250, '0', 0, 0],
+    ['T50', 'Eigen risico', '', 50, '0', 0, 0],
+  ]
+  const [withDamageDate, withoutDamageDate] = mapEasyrentRows(parseEasyrentWorksheetRows(rows))
+
+  assert.equal(withDamageDate.values[6], '1-12-2026')
+  assert.equal(withDamageDate.values[7], formatShortDate(46310))
+  assert.equal(withDamageDate.values[8], formatShortDate(46310))
+  assert.equal(withoutDamageDate.values[7], '')
+  assert.equal(withoutDamageDate.invalidDateCount, 2)
+  assert.equal(SUPPLIER_PROCESSORS.easyrent.rawValues, true)
 })
