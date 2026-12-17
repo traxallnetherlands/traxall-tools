@@ -24,3 +24,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Lokale werkbestanden (klantdata), nooit naar GitHub
+/Verwerkingsbestanden-voor-Claude/
