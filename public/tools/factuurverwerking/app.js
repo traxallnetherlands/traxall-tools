@@ -1,9 +1,7 @@
 import {
   createGeneriqueCsv,
-  findArvalHeaderIndex,
   GENERIQUE_HEADERS,
-  mapArvalRows,
-  parseArvalWorksheetRows,
+  SUPPLIER_PROCESSORS,
 } from './processing.js'
 
 const logoParams = new URLSearchParams(window.location.search)
@@ -16,10 +14,27 @@ const uploadModes = [
     variant: 1,
     fields: [{ id: 'factuurregels', label: 'Factuurregels', multiple: true }],
   },
-  { id: 'alphabet', name: 'Alphabet', logo: logoParams.get('alphabet'), implemented: false, fields: [] },
-  { id: 'athlon', name: 'Athlon', logo: logoParams.get('athlon'), implemented: false, fields: [] },
+  {
+    id: 'alphabet',
+    name: 'Alphabet',
+    logo: logoParams.get('alphabet'),
+    implemented: true,
+    variant: 1,
+    fields: [{ id: 'factuurregels', label: 'Factuurregels', multiple: true }],
+  },
+  {
+    // Athlon en Wagenplan leveren hetzelfde soort factuurbestand; de schakelaar bepaalt
+    // alleen welke naam in kolom A (Fournisseur) van de Generique komt.
+    id: 'athlon-wagenplan',
+    name: 'Athlon / Wagenplan',
+    implemented: true,
+    variants: [
+      { id: 'athlon', name: 'Athlon', logo: logoParams.get('athlon') },
+      { id: 'wagenplan', name: 'Wagenplan', logo: logoParams.get('wagenplan') },
+    ],
+    fields: [{ id: 'factuurregels', label: 'Factuurregels', multiple: true }],
+  },
   { id: 'easyrent', name: 'Easyrent', logo: logoParams.get('easyrent'), implemented: false, fields: [] },
-  { id: 'wagenplan', name: 'Wagenplan', logo: logoParams.get('wagenplan'), implemented: false, fields: [] },
 ]
 
 const selectionScreen = document.getElementById('selection-screen')
@@ -37,9 +52,91 @@ const operationStatus = document.getElementById('operation-status')
 const processButton = document.getElementById('process-button')
 const exportButton = document.getElementById('exportButton')
 
+const variantSwitch = document.getElementById('variant-switch')
+
+let activeSupplier = null
+let activeVariant = null
 let selectedFiles = new Map()
+let resultRecords = []
 let resultRows = []
 let processing = false
+
+// Veel logobestanden hebben witruimte rondom het logo, waardoor ze kleiner lijken dan ze zijn.
+// Die rand wordt eenmalig per logo weggesneden, zodat elk logo zijn vak even goed vult.
+const trimmedLogos = new Map()
+const trimmedLogoSources = new Map()
+
+function isBackgroundPixel(data, index) {
+  const alpha = data[index + 3]
+  return alpha <= 20 || (data[index] > 240 && data[index + 1] > 240 && data[index + 2] > 240)
+}
+
+function trimLogo(src) {
+  if (!trimmedLogos.has(src)) {
+    trimmedLogos.set(src, new Promise((resolve) => {
+      const source = new Image()
+      source.onerror = () => resolve(src)
+      source.onload = () => {
+        try {
+          const { naturalWidth: width, naturalHeight: height } = source
+          const canvas = document.createElement('canvas')
+          canvas.width = width
+          canvas.height = height
+          const context = canvas.getContext('2d', { willReadFrequently: true })
+          context.drawImage(source, 0, 0)
+          const { data } = context.getImageData(0, 0, width, height)
+          let left = width
+          let right = -1
+          let top = height
+          let bottom = -1
+          for (let y = 0; y < height; y += 1) {
+            for (let x = 0; x < width; x += 1) {
+              if (isBackgroundPixel(data, (y * width + x) * 4)) continue
+              if (x < left) left = x
+              if (x > right) right = x
+              if (y < top) top = y
+              if (y > bottom) bottom = y
+            }
+          }
+          if (right < 0) return resolve(src)
+
+          const cropWidth = right - left + 1
+          const cropHeight = bottom - top + 1
+          const scale = Math.min(1, 800 / cropWidth)
+          const output = document.createElement('canvas')
+          output.width = Math.round(cropWidth * scale)
+          output.height = Math.round(cropHeight * scale)
+          output.getContext('2d').drawImage(
+            source, left, top, cropWidth, cropHeight, 0, 0, output.width, output.height,
+          )
+          resolve(output.toDataURL('image/png'))
+        } catch {
+          resolve(src)
+        }
+      }
+      source.src = src
+    }).then((trimmed) => {
+      trimmedLogoSources.set(src, trimmed)
+      return trimmed
+    }))
+  }
+  return trimmedLogos.get(src)
+}
+
+function createLogo(name, logo) {
+  const image = document.createElement('img')
+  image.alt = name
+  if (!logo) return image
+  if (trimmedLogoSources.has(logo)) {
+    image.src = trimmedLogoSources.get(logo)
+  } else {
+    image.src = logo
+    trimLogo(logo).then((trimmed) => {
+      image.src = trimmed
+    })
+  }
+  return image
+}
 
 function createSupplierOption(supplier) {
   const button = document.createElement('button')
@@ -49,10 +146,12 @@ function createSupplierOption(supplier) {
 
   const logoBox = document.createElement('span')
   logoBox.className = 'supplier-logo-box'
-  const image = document.createElement('img')
-  image.src = supplier.logo
-  image.alt = supplier.name
-  logoBox.append(image)
+  if (supplier.variants) {
+    logoBox.classList.add('stacked')
+    logoBox.append(...supplier.variants.map((variant) => createLogo(variant.name, variant.logo)))
+  } else {
+    logoBox.append(createLogo(supplier.name, supplier.logo))
+  }
   button.append(logoBox)
   button.addEventListener('click', () => selectSupplier(supplier))
   return button
@@ -77,7 +176,41 @@ function setOperationStatus(message, isError = false) {
   operationStatus.classList.toggle('error', isError)
 }
 
+function renderVariantSwitch(supplier) {
+  variantSwitch.hidden = !supplier.variants
+  if (!supplier.variants) {
+    variantSwitch.replaceChildren()
+    return
+  }
+
+  variantSwitch.replaceChildren(...supplier.variants.map((variant) => {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'variant-option'
+    button.setAttribute('role', 'radio')
+    button.title = `Output als ${variant.name}`
+    button.setAttribute('aria-label', variant.name)
+    const active = variant.id === activeVariant?.id
+    button.classList.toggle('active', active)
+    button.setAttribute('aria-checked', String(active))
+    button.append(createLogo('', variant.logo))
+    button.addEventListener('click', () => selectVariant(variant))
+    return button
+  }))
+}
+
+function selectVariant(variant) {
+  activeVariant = variant
+  renderVariantSwitch(activeSupplier)
+  // Bestaande resultaten direct omzetten naar de gekozen leverancier (kolom A).
+  if (resultRecords.length) {
+    resultRows = SUPPLIER_PROCESSORS[activeSupplier.id].mapRows(resultRecords, { supplierName: variant.name })
+    renderResultRows()
+  }
+}
+
 function resetResults() {
+  resultRecords = []
   resultRows = []
   resultsCount.textContent = 'Nog geen resultaten'
   resultsWarning.textContent = ''
@@ -97,6 +230,9 @@ function clearWorkflow() {
 
 function selectSupplier(supplier) {
   clearWorkflow()
+  activeSupplier = supplier
+  activeVariant = supplier.variants?.[0] ?? null
+  renderVariantSwitch(supplier)
   selectionScreen.hidden = true
   workflowScreen.hidden = false
   workflowTitle.textContent = supplier.name
@@ -193,27 +329,30 @@ function renderUploadFields(supplier) {
   }))
 }
 
-function parseWorkbook(file) {
+function parseWorkbook(file, processor) {
   if (!window.XLSX) {
     throw new Error('De spreadsheetbibliotheek is niet geladen. Controleer je internetverbinding en probeer opnieuw.')
   }
 
   return file.arrayBuffer().then((buffer) => {
-    const workbook = window.XLSX.read(buffer, { type: 'array', cellDates: true })
+    const isCsv = /\.csv$/i.test(file.name)
+    const workbook = processor.rawValues
+      // Ruwe waarden: Excel-datums blijven serienummers en CSV-tekst blijft ongewijzigd,
+      // zodat datums nooit als maand/dag verwisseld worden.
+      ? window.XLSX.read(buffer, { type: 'array', cellDates: false, raw: isCsv })
+      : window.XLSX.read(buffer, { type: 'array', cellDates: true })
     for (const sheetName of workbook.SheetNames) {
       const sheet = workbook.Sheets[sheetName]
       const rows = window.XLSX.utils.sheet_to_json(sheet, {
         header: 1,
         defval: '',
-        raw: false,
+        raw: processor.rawValues,
       })
-      if (findArvalHeaderIndex(rows) >= 0) {
-        return parseArvalWorksheetRows(rows, `${file.name} (${sheetName})`)
+      if (processor.findHeaderIndex(rows) >= 0) {
+        return processor.parseRows(rows, `${file.name} (${sheetName})`)
       }
     }
-    throw new Error(
-      `Geen werkblad met de Arval-kolommen factuurnr, debiteurnr en bedrag gevonden in ${file.name}.`,
-    )
+    throw new Error(processor.missingSheetMessage(file.name))
   })
 }
 
@@ -272,7 +411,8 @@ function renderWarnings() {
 
 async function processInvoices() {
   const files = [...selectedFiles.values()].flat()
-  if (!files.length || processing) return
+  const processor = SUPPLIER_PROCESSORS[activeSupplier?.id]
+  if (!files.length || processing || !processor) return
 
   processing = true
   processButton.disabled = true
@@ -282,7 +422,7 @@ async function processInvoices() {
     const records = []
     for (const file of files) {
       try {
-        records.push(...await parseWorkbook(file))
+        records.push(...await parseWorkbook(file, processor))
       } catch (error) {
         throw new Error(`${file.name}: ${error.message}`)
       }
@@ -291,7 +431,11 @@ async function processInvoices() {
       throw new Error('De geselecteerde bestanden bevatten geen factuurregels.')
     }
 
-    resultRows = mapArvalRows(records)
+    resultRecords = records
+    resultRows = processor.mapRows(records, { supplierName: activeVariant?.name })
+    if (!resultRows.length) {
+      throw new Error('Er zijn geen factuurregels gevonden om te verwerken.')
+    }
     renderResultRows()
     renderWarnings()
     resultsCount.textContent = `${resultRows.length} factuurregel(s)`
@@ -299,6 +443,7 @@ async function processInvoices() {
     setOperationStatus('Factuurregels verwerkt.')
   } catch (error) {
     console.error(error)
+    resultRecords = []
     resultRows = []
     renderResultRows()
     setOperationStatus(`Verwerken mislukt: ${error.message}`, true)
@@ -316,7 +461,7 @@ function exportCsv() {
   const link = document.createElement('a')
   const timestamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)
   link.href = url
-  link.download = `Arval_Generique_${timestamp}.csv`
+  link.download = `${activeVariant?.name ?? activeSupplier?.name ?? 'Factuurverwerking'}_Generique_${timestamp}.csv`
   document.body.append(link)
   link.click()
   link.remove()

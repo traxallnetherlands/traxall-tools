@@ -232,8 +232,72 @@ h2 {
   clip-path: inset(50%);
 }
 
-.action-buttons {
+.supplier-logo-box.stacked {
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.supplier-logo-box.stacked img {
+  max-height: 34px;
+}
+
+.action-area {
   grid-area: actions;
+  display: grid;
+  gap: 10px;
+}
+
+.variant-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-width: 232px;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid #dfe5ee;
+  border-radius: 9px;
+  background: #f1f4f9;
+}
+
+.variant-option {
+  display: flex;
+  min-width: 0;
+  height: 38px;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 12px;
+  border: 2px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  cursor: pointer;
+  transition: background .16s ease, border-color .16s ease;
+}
+
+.variant-option img {
+  display: block;
+  max-width: 100%;
+  max-height: 22px;
+  object-fit: contain;
+  filter: grayscale(1);
+  opacity: .55;
+  transition: filter .16s ease, opacity .16s ease;
+}
+
+.variant-option:hover img {
+  opacity: .8;
+}
+
+.variant-option.active {
+  border-color: #f59e0b;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(16, 38, 61, .12);
+}
+
+.variant-option.active img {
+  filter: none;
+  opacity: 1;
+}
+
+.action-buttons {
   display: flex;
   align-items: stretch;
   gap: 12px;

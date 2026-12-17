@@ -34,9 +34,12 @@
           </div>
           <div id="upload-controls" class="workflow-controls" hidden>
             <div id="upload-fields" class="upload-fields"></div>
-            <div class="action-buttons">
-              <button id="process-button" class="primary-button" type="button" disabled>Verwerken</button>
-              <button id="exportButton" class="export-button" type="button" disabled>Excel export</button>
+            <div class="action-area">
+              <div id="variant-switch" class="variant-switch" role="radiogroup" aria-label="Leverancier voor de output" hidden></div>
+              <div class="action-buttons">
+                <button id="process-button" class="primary-button" type="button" disabled>Verwerken</button>
+                <button id="exportButton" class="export-button" type="button" disabled>Excel export</button>
+              </div>
             </div>
             <p id="operation-status" class="operation-status" role="status" aria-live="polite"></p>
           </div>

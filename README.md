@@ -35,6 +35,11 @@ processing and exports can continue to run inside the workspace.
 
 ## Development
 
+Opening the VS Code workspace starts the development server and shows its task
+terminal. Click the `http://localhost:5173/traxall-tools/` link there to open
+the app in VS Code's integrated browser. Vite reloads the page automatically
+when you make changes.
+
 ```sh
 npm ci
 npm run dev

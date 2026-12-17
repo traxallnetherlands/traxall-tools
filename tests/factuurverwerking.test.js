@@ -2,12 +2,32 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   createGeneriqueCsv,
+  findAlphabetHeaderIndex,
   findArvalHeaderIndex,
+  findAthlonHeaderIndex,
   formatShortDate,
+  mapAthlonRows,
+  parseAthlonWorksheetRows,
+  mapAlphabetRows,
   mapArvalRows,
+  parseAlphabetWorksheetRows,
   parseArvalWorksheetRows,
   parseNumber,
+  SUPPLIER_PROCESSORS,
 } from '../public/tools/factuurverwerking/processing.js'
+
+const ALPHABET_HEADERS = [
+  'Record-soort', 'Debiteurnummer', 'Factuurdatum', 'Factuurnummer', 'Omschrijving',
+  'Bedrag basis btw hoog', 'Bedrag basis btw laag', 'Bedrag basis btw nul', 'Bedrag btw',
+  'Bedrag lease', 'Bedrag brandstof', 'Bedrag diversen', 'Kenteken',
+  'Datum aanvang periode', 'Datum einde periode', 'Aanslagnummer overtreding',
+  'Datum overtreding', 'Soort bekeuring', 'Schadenummer', 'Schadedatum', 'Factuurtekst',
+]
+
+function alphabetRecords(...lines) {
+  const rows = [ALPHABET_HEADERS, ...lines.map((line) => ALPHABET_HEADERS.map((header) => line[header] ?? ''))]
+  return parseAlphabetWorksheetRows(rows)
+}
 
 test('finds Arval headers after introductory rows and normalizes line breaks', () => {
   const rows = [
@@ -92,10 +112,10 @@ test('flags missing license plates and falls back to invoice date for both perio
   const [result] = mapArvalRows(records)
 
   assert.equal(result.values[3], '')
-  assert.equal(result.values[7], '05-03-2024')
-  assert.equal(result.values[8], '05-03-2024')
+  assert.equal(result.values[7], '5-3-2024')
+  assert.equal(result.values[8], '5-3-2024')
   assert.equal(result.missingPlate, true)
-  assert.equal(formatShortDate(45356), '05-03-2024')
+  assert.equal(formatShortDate(45356), '5-3-2024')
 })
 
 test('exports all Generique columns as semicolon-separated CSV with Dutch decimals', () => {
@@ -109,4 +129,192 @@ test('exports all Generique columns as semicolon-separated CSV with Dutch decima
   assert.equal(header.split(';').length, 17)
   assert.equal(data.split(';').length, 17)
   assert.match(data, /;100,00;21;21,00;121,00;/)
+})
+
+test('finds Alphabet headers and only maps record type 1 invoice lines', () => {
+  const rows = [['Alphabet export'], ALPHABET_HEADERS]
+  assert.equal(findAlphabetHeaderIndex(rows), 1)
+  assert.equal(SUPPLIER_PROCESSORS.alphabet.findHeaderIndex(rows), 1)
+
+  const records = alphabetRecords(
+    { 'Record-soort': 0, Debiteurnummer: 72001487 },
+    {
+      'Record-soort': 1, Debiteurnummer: 72001487, Factuurnummer: 100, Factuurdatum: 46311,
+      Omschrijving: 'CONTINUATIE LEASE (VI01)', 'Bedrag basis btw hoog': 100, 'Bedrag btw': 21,
+      'Bedrag lease': 100, 'Bedrag brandstof': 0, 'Bedrag diversen': 0, Kenteken: 'AB-12-CD',
+      'Datum aanvang periode': 46302, 'Datum einde periode': 46332, Factuurtekst: 'Maand december',
+    },
+    { 'Record-soort': 2, Debiteurnummer: 72001487, Factuurnummer: 100 },
+  )
+  const results = mapAlphabetRows(records)
+
+  assert.equal(results.length, 1)
+  assert.deepEqual(results[0].values, [
+    'Alphabet', '72001487', '100', 'AB-12-CD', 'Leasetarief', 'Maand december',
+    '16-10-2026', '7-10-2026', '6-11-2026', '', '', '', 100, 21, 21, 121,
+    'Leasetarief/Maand december',
+  ])
+})
+
+test('splits Alphabet lines with several amount types into separate Generique rows', () => {
+  const records = alphabetRecords({
+    'Record-soort': 1, Debiteurnummer: 1, Factuurnummer: 200, Factuurdatum: 46311,
+    Omschrijving: 'INNAME LEASE (VI01)', 'Bedrag basis btw hoog': -1287.94, 'Bedrag basis btw nul': 0,
+    'Bedrag btw': -270.47, 'Bedrag lease': -1287.82, 'Bedrag brandstof': 0, 'Bedrag diversen': -0.12,
+    Kenteken: 'N220FT', 'Datum aanvang periode': 46302, 'Datum einde periode': 46356,
+  })
+  const results = mapAlphabetRows(records)
+  const totalIncl = results.reduce((sum, row) => sum + row.values[15], 0)
+
+  assert.deepEqual(results.map((row) => row.values[4]), ['Leasetarief', 'INNAME LEASE (VI01)'])
+  assert.deepEqual(results.map((row) => row.values[12]), [-1287.82, -0.12])
+  assert.deepEqual(results.map((row) => row.values[14]), [-270.44, -0.03])
+  assert.ok(Math.abs(totalIncl - -1558.41) < 0.011)
+})
+
+test('uses the violation date for start and end and appends fine details to the comment', () => {
+  const records = alphabetRecords({
+    'Record-soort': 1, Debiteurnummer: 1, Factuurnummer: 300, Factuurdatum: 46304,
+    Omschrijving: 'BEKEURINGEN (VO01)', 'Bedrag basis btw hoog': 12.5, 'Bedrag basis btw nul': 94.45,
+    'Bedrag btw': 2.63, 'Bedrag lease': 0, 'Bedrag brandstof': 0, 'Bedrag diversen': 107,
+    Kenteken: 'HXN86R', 'Datum aanvang periode': 46302, 'Datum einde periode': 46302,
+    'Aanslagnummer overtreding': '4000001011985442', 'Datum overtreding': 46237,
+    'Soort bekeuring': 'Parkeerbelasting', 'Schadenummer': 999, Schadedatum: '',
+    Factuurtekst: 'Boete tekst',
+  })
+  const results = mapAlphabetRows(records)
+
+  assert.equal(results.length > 0, true)
+  results.forEach((row) => {
+    assert.equal(row.values[7], '3-8-2026')
+    assert.equal(row.values[8], '3-8-2026')
+    assert.match(row.values[16], /\/Boete tekst\/Parkeerbelasting\/4000001011985442$/)
+    assert.equal(row.values[16].includes('999'), false)
+  })
+  assert.deepEqual(
+    results.slice(0, 2).map((row) => row.values[4]),
+    ['Administratiekosten boete', 'Boete'],
+  )
+})
+
+test('uses the damage date and appends the damage number only when a damage date exists', () => {
+  const base = {
+    'Record-soort': 1, Debiteurnummer: 1, Factuurnummer: 400, Factuurdatum: 46304,
+    Omschrijving: 'EIGEN RISICO (VR01)', 'Bedrag basis btw nul': 135, 'Bedrag btw': 0,
+    'Bedrag diversen': 135, Kenteken: 'HTK91X', 'Datum aanvang periode': 46300,
+    'Datum einde periode': 46301, Schadenummer: 3716899, Factuurtekst: 'Schade achterzijde',
+  }
+  const [withDamage] = mapAlphabetRows(alphabetRecords({ ...base, Schadedatum: 46253 }))
+  const [withoutDamage] = mapAlphabetRows(alphabetRecords(base))
+
+  assert.equal(withDamage.values[7], '19-8-2026')
+  assert.equal(withDamage.values[8], '19-8-2026')
+  assert.equal(withDamage.values[16], 'EIGEN RISICO (VR01)/Schade achterzijde/3716899')
+  assert.equal(withoutDamage.values[7], '5-10-2026')
+  assert.equal(withoutDamage.values[16], 'EIGEN RISICO (VR01)/Schade achterzijde')
+})
+
+test('flags a missing Alphabet license plate and falls back to the invoice date', () => {
+  const [result] = mapAlphabetRows(alphabetRecords({
+    'Record-soort': 1, Debiteurnummer: 1, Factuurnummer: 500, Factuurdatum: '05-03-2024',
+    Omschrijving: 'DIVERSEN', 'Bedrag basis btw nul': 10, 'Bedrag btw': 0, 'Bedrag diversen': 10,
+  }))
+
+  assert.equal(result.missingPlate, true)
+  assert.equal(result.values[7], '5-3-2024')
+  assert.equal(result.values[8], '5-3-2024')
+})
+
+test('reads Arval Excel dates as raw serial numbers, independent of the cell format', () => {
+  assert.equal(SUPPLIER_PROCESSORS.arval.rawValues, true)
+  const records = parseArvalWorksheetRows([
+    ['factuurnr', 'debiteurnr', 'factuurdatum', 'periode begin', 'Contractuele\neinddatum', 'bedrag', 'perc. BTW'],
+    ['25042240', 433407, 46371, 46362, 46405, 100, 21],
+  ])
+  const [result] = mapArvalRows(records)
+
+  assert.equal(result.values[2], '25042240')
+  assert.equal(result.values[6], '15-12-2026')
+  assert.equal(result.values[7], '6-12-2026')
+  assert.equal(result.values[8], '18-1-2027')
+  assert.equal(result.invalidDateCount, 0)
+})
+
+test('parses month-name dates with dashes, two-digit years and English abbreviations', () => {
+  assert.equal(formatShortDate('15-Dec-26'), '15-12-2026')
+  assert.equal(formatShortDate('15 Dec 2026'), '15-12-2026')
+  assert.equal(formatShortDate('1 Oct 2026'), '1-10-2026')
+  assert.equal(formatShortDate('3 mrt 2026'), '3-3-2026')
+  assert.equal(formatShortDate('15 Dec jjjj'), '')
+})
+
+test('ends Arval type and product with a slash only when specificatie is empty', () => {
+  const records = parseArvalWorksheetRows([
+    ['factuurnr', 'debiteurnr', 'bedrag', 'kostensoort', 'omschrijving', 'item', 'specificatie'],
+    ['INV-1', '1', '1', 'JRBS', 'JRBS', 'REST', ''],
+    ['INV-2', '1', '1', 'JRBS', 'JRBS', 'REST', 'administratiekosten'],
+    ['INV-3', '1', '1', 'SCHA', 'LEAS', 'ERIS', '226279137'],
+  ])
+  const results = mapArvalRows(records)
+
+  assert.equal(results[0].values[4], 'JRBS/JRBS/REST/')
+  assert.equal(results[0].values[5], 'JRBS/JRBS/REST/')
+  assert.equal(results[0].values[16], 'JRBS/JRBS/REST')
+  assert.equal(results[1].values[4], 'JRBS/JRBS/REST/administratiekosten')
+  assert.equal(results[2].values[4], 'SCHA/LEAS/ERIS')
+  assert.equal(results[2].values[16], 'SCHA/LEAS/ERIS/226279137')
+})
+
+const ATHLON_HEADERS = [
+  'KLANT- NUMMER', 'FACTUUR- NUMMER', 'DATUM', 'SOORT FACTUUR- REGEL', 'OMSCHRIJVING', 'REGEL- NUMMER',
+  'JAAR', 'MAAND', 'BESTEL- NUMMER', 'BESTEL- POSITIE', 'KOSTENPLAATS', 'KOSTENPLAATS', 'KENTEKEN',
+  'BERIJDER', 'KOSTEN- DRAGER', 'PO NUMMER', 'EXCL. BTW', 'BTW %', 'BTW', 'INCL. BTW', 'VALUTA', 'REFERENTIE',
+]
+
+function athlonRows(...lines) {
+  return [ATHLON_HEADERS, ...lines.map((line) => ATHLON_HEADERS.map((header) => line[header] ?? ''))]
+}
+
+test('maps Athlon/Wagenplan lines like the Querybook, with the chosen supplier in column A', () => {
+  const rows = athlonRows(
+    {
+      'KLANT- NUMMER': '4001639', 'FACTUUR- NUMMER': '74082037', DATUM: '08112026',
+      OMSCHRIJVING: 'Niet in contract opgenomen investering', JAAR: 2024, MAAND: 7,
+      KENTEKEN: 'GBT05F', BERIJDER: 'T. Schrijvers  ',
+      'EXCL. BTW': 80.33, 'BTW %': 21, BTW: 16.8693, 'INCL. BTW': 97.1993,
+    },
+    ATHLON_HEADERS.reduce((line, header) => ({ ...line, [header]: header }), {}),
+    {},
+  )
+  assert.equal(findAthlonHeaderIndex(rows), 0)
+  const records = parseAthlonWorksheetRows(rows)
+  assert.equal(records.length, 1)
+
+  const [result] = mapAthlonRows(records)
+  assert.deepEqual(result.values, [
+    'Athlon', '4001639', '74082037', 'GBT05F', 'Niet in contract opgenomen investering', 'T. Schrijvers',
+    '8-11-2026', '1-7-2024', '31-7-2024', '', '', '',
+    80.33, 21, 16.8693, 97.1993,
+    'Niet in contract opgenomen investering, Jaar: 2024, Maand: 7',
+  ])
+  assert.equal(result.invalidDateCount, 0)
+  assert.equal(mapAthlonRows(records, { supplierName: 'Wagenplan' })[0].values[0], 'Wagenplan')
+})
+
+test('handles Athlon fines, numeric DATUM without leading zero and month ends', () => {
+  const records = parseAthlonWorksheetRows(athlonRows(
+    { 'KLANT- NUMMER': '1', DATUM: 8112026, OMSCHRIJVING: 'Bekeuring', JAAR: 2024, MAAND: 2, 'BTW %': 21, 'EXCL. BTW': 7.5 },
+    { 'KLANT- NUMMER': '1', DATUM: '31122026', OMSCHRIJVING: 'Bekeuring', JAAR: 2026, MAAND: 12, 'BTW %': 0, 'EXCL. BTW': 50 },
+  ))
+  const [fee, fine] = mapAthlonRows(records)
+
+  assert.equal(fee.values[4], 'Administratiekosten boete')
+  assert.equal(fee.values[6], '8-11-2026')
+  assert.equal(fee.values[8], '29-2-2024')
+  assert.equal(fee.values[16], 'Bekeuring, Jaar: 2024, Maand: 2')
+  assert.equal(fine.values[4], 'Bekeuring')
+  assert.equal(fine.values[6], '31-12-2026')
+  assert.equal(fine.values[7], '1-12-2026')
+  assert.equal(fine.values[8], '31-12-2026')
+  assert.equal(SUPPLIER_PROCESSORS['athlon-wagenplan'].rawValues, true)
 })
