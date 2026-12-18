@@ -71,6 +71,7 @@ const uploadModes = [
 const selectionScreen = document.getElementById('selection-screen')
 const workflowScreen = document.getElementById('workflow-screen')
 const workflowTitle = document.getElementById('workflow-title')
+const workflowLogo = document.getElementById('workflow-logo')
 const uploadControls = document.getElementById('upload-controls')
 const uploadFieldsElement = document.getElementById('upload-fields')
 const notImplemented = document.getElementById('not-implemented')
@@ -184,7 +185,7 @@ function createSupplierOption(supplier) {
     logoBox.append(createLogo(supplier.name, supplier.logo))
   }
   button.append(logoBox)
-  button.addEventListener('click', () => selectSupplier(supplier))
+  button.addEventListener('click', () => selectSupplier(supplier, logoBox))
   return button
 }
 
@@ -260,7 +261,29 @@ function clearWorkflow() {
   processButton.disabled = true
 }
 
-function selectSupplier(supplier) {
+// Toont de logo's van de gekozen tegel linksboven, 25% kleiner dan ze op de tegel staan.
+function renderWorkflowLogo(supplier, tileImages, sizes) {
+  workflowLogo.replaceChildren(...tileImages.map((image, index) => {
+    const logo = document.createElement('img')
+    logo.src = image.src
+    logo.alt = image.alt
+    if (sizes[index].width) {
+      logo.style.width = `${sizes[index].width * 0.75}px`
+      logo.style.height = `${sizes[index].height * 0.75}px`
+    } else {
+      logo.style.maxHeight = '55px'
+    }
+    return logo
+  }))
+  workflowLogo.hidden = tileImages.length === 0
+  // Bij leveranciers vervangt het logo de naam; de naam blijft voor schermlezers bestaan.
+  workflowTitle.classList.toggle('visually-hidden', !supplier.merger && tileImages.length > 0)
+}
+
+function selectSupplier(supplier, tileLogoBox) {
+  // Eerst meten, zolang het overzicht nog zichtbaar is.
+  const tileImages = [...(tileLogoBox?.querySelectorAll('img') ?? [])].filter((image) => image.getAttribute('src'))
+  const sizes = tileImages.map((image) => image.getBoundingClientRect())
   clearWorkflow()
   activeSupplier = supplier
   activeVariant = supplier.variants?.[0] ?? null
@@ -268,6 +291,7 @@ function selectSupplier(supplier) {
   selectionScreen.hidden = true
   workflowScreen.hidden = false
   workflowTitle.textContent = supplier.name
+  renderWorkflowLogo(supplier, tileImages, sizes)
   uploadControls.hidden = !supplier.implemented
   notImplemented.hidden = supplier.implemented
   resultsPanel.hidden = !supplier.implemented
