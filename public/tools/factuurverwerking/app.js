@@ -482,9 +482,10 @@ function exportCsv() {
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
-  const timestamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)
+  // Bestandsnaam: Leveranciersnaam-Facturen-JJJJ- (bijv. Ayvens-Facturen-2026-.csv).
+  const supplierName = activeVariant?.name ?? activeSupplier?.name ?? 'Factuurverwerking'
   link.href = url
-  link.download = `${activeVariant?.name ?? activeSupplier?.name ?? 'Factuurverwerking'}_Generique_${timestamp}.csv`
+  link.download = `${supplierName}-Facturen-${new Date().getFullYear()}-.csv`
   document.body.append(link)
   link.click()
   link.remove()
