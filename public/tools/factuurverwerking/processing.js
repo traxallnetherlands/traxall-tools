@@ -893,6 +893,16 @@ export function mapAyvensRows(records, { supplierName = 'Ayvens' } = {}) {
 }
 
 export const SUPPLIER_PROCESSORS = {
+  'generique-merger': {
+    name: 'Generique-merger',
+    rawValues: true,
+    // CSV's zelf decoderen: Excel-CSV's zijn ANSI, onze eigen exports ook; oudere UTF-8 kan ook.
+    parseCsv: (buffer) => parseCsvText(decodeCsvBytes(buffer)),
+    findHeaderIndex: findGeneriqueHeaderIndex,
+    parseRows: parseGeneriqueWorksheetRows,
+    mapRows: mapGeneriqueRows,
+    missingSheetMessage: (fileName) => `Geen Generique-kolommen (Fournisseur, N° Compte, N° Facture, ...) gevonden in ${fileName}.`,
+  },
   'ayvens-leaseplan': {
     name: 'Ayvens / Leaseplan',
     rawValues: true,
@@ -938,6 +948,15 @@ export const SUPPLIER_PROCESSORS = {
   },
 }
 
+// Alle exports volgen Excel's "CSV (gescheiden door lijstscheidingsteken) (*.csv)":
+// puntkomma als scheidingsteken, Windows-1252 (ANSI) zonder BOM, CRLF-regeleinden en
+// aanhalingstekens alleen rond waarden die dat nodig hebben.
+const CSV_SEPARATOR = ';'
+
+function csvQuote(text) {
+  return /[;"\r\n]/.test(text) || /^\s|\s$/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+}
+
 function csvCell(value, columnIndex) {
   if (typeof value === 'number' && Number.isFinite(value)) {
     if ([12, 14, 15].includes(columnIndex)) return value.toFixed(2).replace('.', ',')
@@ -945,12 +964,131 @@ function csvCell(value, columnIndex) {
   }
 
   let text = String(value ?? '')
-  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`
-  return `"${text.replace(/"/g, '""')}"`
+  // Voorkomt dat Excel tekst als formule uitvoert; getallen zoals -12,50 blijven ongemoeid.
+  if (/^[=+\-@\t\r]/.test(text) && !/^[+-]?\d+([.,]\d+)?$/.test(text)) text = `'${text}`
+  return csvQuote(text)
 }
 
 export function createGeneriqueCsv(rows) {
-  const header = GENERIQUE_HEADERS.map((value) => `"${value.replace(/"/g, '""')}"`).join(';')
-  const data = rows.map((row) => row.values.map(csvCell).join(';'))
-  return `\uFEFF${[header, ...data].join('\r\n')}`
+  const header = GENERIQUE_HEADERS.map(csvQuote).join(CSV_SEPARATOR)
+  const data = rows.map((row) => row.values.map(csvCell).join(CSV_SEPARATOR))
+  return `${[header, ...data].join('\r\n')}\r\n`
+}
+
+// Windows-1252 wijkt alleen in 0x80-0x9F af van Latin-1.
+const WINDOWS_1252_EXTRA = new Map([
+  ['€', 0x80], ['‚', 0x82], ['ƒ', 0x83], ['„', 0x84], ['…', 0x85], ['†', 0x86], ['‡', 0x87],
+  ['ˆ', 0x88], ['‰', 0x89], ['Š', 0x8a], ['‹', 0x8b], ['Œ', 0x8c], ['Ž', 0x8e], ['‘', 0x91],
+  ['’', 0x92], ['“', 0x93], ['”', 0x94], ['•', 0x95], ['–', 0x96], ['—', 0x97], ['˜', 0x98],
+  ['™', 0x99], ['š', 0x9a], ['›', 0x9b], ['œ', 0x9c], ['ž', 0x9e], ['Ÿ', 0x9f],
+])
+
+export function encodeWindows1252(text) {
+  const bytes = []
+  for (const character of String(text).normalize('NFC')) {
+    const code = character.codePointAt(0)
+    if (code < 0x80 || (code >= 0xa0 && code <= 0xff)) bytes.push(code)
+    else bytes.push(WINDOWS_1252_EXTRA.get(character) ?? 0x3f) // '?', net als Excel
+  }
+  return Uint8Array.from(bytes)
+}
+
+export function createGeneriqueCsvBytes(rows) {
+  return encodeWindows1252(createGeneriqueCsv(rows))
+}
+
+// Leest CSV-bytes als UTF-8 (met of zonder BOM) en valt terug op Windows-1252 (ANSI).
+export function decodeCsvBytes(buffer) {
+  const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer)
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/^\uFEFF/, '')
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes)
+  }
+}
+
+export function parseCsvText(text) {
+  const firstLine = text.split(/\r?\n/).find((line) => line.trim()) ?? ''
+  const separator = [';', '\t', ','].reduce((best, candidate) => (
+    firstLine.split(candidate).length > firstLine.split(best).length ? candidate : best
+  ), ';')
+  const rows = []
+  let row = []
+  let cell = ''
+  let quoted = false
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index]
+    if (quoted) {
+      if (character !== '"') cell += character
+      else if (text[index + 1] === '"') {
+        cell += '"'
+        index += 1
+      } else quoted = false
+    } else if (character === '"' && cell === '') quoted = true
+    else if (character === separator) {
+      row.push(cell)
+      cell = ''
+    } else if (character === '\n' || character === '\r') {
+      if (character === '\r' && text[index + 1] === '\n') index += 1
+      row.push(cell)
+      rows.push(row)
+      row = []
+      cell = ''
+    } else cell += character
+  }
+  if (cell !== '' || row.length) {
+    row.push(cell)
+    rows.push(row)
+  }
+  return rows
+}
+
+const GENERIQUE_KEYS = GENERIQUE_HEADERS.map(normalizeHeader)
+const GENERIQUE_DATE_COLUMNS = [6, 7, 8, 9]
+
+export function findGeneriqueHeaderIndex(rows) {
+  return rows.slice(0, 20).findIndex((row) => {
+    const keys = row.map(normalizeHeader)
+    return keys.includes('fournisseur') && GENERIQUE_KEYS.filter((key) => keys.includes(key)).length >= 10
+  })
+}
+
+export function parseGeneriqueWorksheetRows(rows, sourceName) {
+  const headerIndex = findGeneriqueHeaderIndex(rows)
+  if (headerIndex < 0) return []
+  const keys = rows[headerIndex].map(normalizeHeader)
+  const used = new Set()
+  const columns = GENERIQUE_KEYS.map((key) => {
+    const index = keys.indexOf(key)
+    if (index >= 0) used.add(index)
+    return index
+  })
+  // Een kop die niet herkend wordt (bijv. 'Type co�t' door een verkeerde codering)
+  // valt terug op dezelfde kolompositie als in de Generique, als die nog vrij is.
+  columns.forEach((index, position) => {
+    if (index < 0 && position < keys.length && !used.has(position)) columns[position] = position
+  })
+
+  return rows.slice(headerIndex + 1)
+    .filter((row) => row.some(hasValue))
+    .map((row) => ({
+      source: sourceName,
+      values: columns.map((index) => (index >= 0 ? row[index] ?? '' : '')),
+    }))
+}
+
+function generiqueValue(value, columnIndex) {
+  // Echte Excel-datums (serienummers of Date) worden d-m-jjjj; tekst blijft ongewijzigd.
+  if (GENERIQUE_DATE_COLUMNS.includes(columnIndex) && (typeof value === 'number' || value instanceof Date)) {
+    return formatShortDate(value)
+  }
+  if (typeof value === 'number') return value
+  return String(value ?? '').trim()
+}
+
+export function mapGeneriqueRows(records) {
+  return records.map((record) => {
+    const values = record.values.map(generiqueValue)
+    return { values, source: record.source, missingPlate: !values[3] }
+  })
 }

@@ -1,10 +1,22 @@
 import {
-  createGeneriqueCsv,
+  createGeneriqueCsvBytes,
   GENERIQUE_HEADERS,
   SUPPLIER_PROCESSORS,
 } from './processing.js'
 
 const logoParams = new URLSearchParams(window.location.search)
+const currentYear = () => new Date().getFullYear()
+
+// Voegt meerdere Generique-bestanden samen tot een upload voor TraX-it.
+const mergerMode = {
+  id: 'generique-merger',
+  name: 'Generique-merger',
+  logo: logoParams.get('traxit'),
+  implemented: true,
+  merger: true,
+  fileName: () => `1.Generique-Upload-${currentYear()}-.csv`,
+  fields: [{ id: 'generique', label: 'Generique-bestanden', multiple: true }],
+}
 const uploadModes = [
   {
     id: 'arval',
@@ -179,6 +191,7 @@ function createSupplierOption(supplier) {
 function renderSupplierOptions() {
   const options = document.getElementById('supplier-options')
   options.replaceChildren(...uploadModes.map(createSupplierOption))
+  document.getElementById('merger-option').replaceChildren(createSupplierOption(mergerMode))
 }
 
 function renderHeader() {
@@ -355,6 +368,11 @@ function parseWorkbook(file, processor) {
 
   return file.arrayBuffer().then((buffer) => {
     const isCsv = /\.csv$/i.test(file.name)
+    if (isCsv && processor.parseCsv) {
+      const rows = processor.parseCsv(buffer)
+      if (processor.findHeaderIndex(rows) >= 0) return processor.parseRows(rows, file.name)
+      throw new Error(processor.missingSheetMessage(file.name))
+    }
     const workbook = processor.rawValues
       // Ruwe waarden: Excel-datums blijven serienummers en CSV-tekst blijft ongewijzigd,
       // zodat datums nooit als maand/dag verwisseld worden.
@@ -461,7 +479,9 @@ async function processInvoices() {
     }
     renderResultRows()
     renderWarnings()
-    resultsCount.textContent = `${resultRows.length} factuurregel(s)`
+    resultsCount.textContent = activeSupplier.merger
+      ? `${resultRows.length} regel(s) uit ${files.length} bestand(en)`
+      : `${resultRows.length} factuurregel(s)`
     exportButton.disabled = false
     setOperationStatus('Factuurregels verwerkt.')
   } catch (error) {
@@ -478,14 +498,13 @@ async function processInvoices() {
 
 function exportCsv() {
   if (!resultRows.length) return
-  const csv = createGeneriqueCsv(resultRows)
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+  const blob = new Blob([createGeneriqueCsvBytes(resultRows)], { type: 'text/csv;charset=windows-1252' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   // Bestandsnaam: Leveranciersnaam-Facturen-JJJJ- (bijv. Ayvens-Facturen-2026-.csv).
   const supplierName = activeVariant?.name ?? activeSupplier?.name ?? 'Factuurverwerking'
   link.href = url
-  link.download = `${supplierName}-Facturen-${new Date().getFullYear()}-.csv`
+  link.download = activeSupplier?.fileName?.() ?? `${supplierName}-Facturen-${currentYear()}-.csv`
   document.body.append(link)
   link.click()
   link.remove()

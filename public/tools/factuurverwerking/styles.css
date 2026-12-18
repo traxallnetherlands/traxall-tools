@@ -89,6 +89,32 @@ h2 {
   margin-top: 22px;
 }
 
+.selection-screen {
+  display: grid;
+  gap: 14px;
+}
+
+/* TraX-it-knop: 30% kleiner dan de leverancierstegels (breedte en hoogte). */
+.merger-option {
+  display: grid;
+  width: 70%;
+}
+
+.merger-option .supplier-option {
+  min-height: 109px;
+  padding: 11px;
+}
+
+.merger-option .supplier-logo-box {
+  height: 53px;
+}
+
+.merger-option .supplier-logo-box img {
+  max-height: 52px;
+}
+
+
+
 .supplier-option {
   display: flex;
   min-height: 156px;

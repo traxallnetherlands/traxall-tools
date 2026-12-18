@@ -2,6 +2,13 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   createGeneriqueCsv,
+  createGeneriqueCsvBytes,
+  decodeCsvBytes,
+  encodeWindows1252,
+  GENERIQUE_HEADERS,
+  mapGeneriqueRows,
+  parseCsvText,
+  parseGeneriqueWorksheetRows,
   findAlphabetHeaderIndex,
   findArvalHeaderIndex,
   findAthlonHeaderIndex,
@@ -130,11 +137,55 @@ test('exports all Generique columns as semicolon-separated CSV with Dutch decima
     ['INV-4', '000123', '100,00', '21', 'AA-00-BB'],
   ])
   const csv = createGeneriqueCsv(mapArvalRows(records))
-  const [header, data] = csv.slice(1).split('\r\n')
+  const [header, data, end] = csv.split('\r\n')
 
-  assert.equal(header.split(';').length, 17)
+  assert.equal(header, GENERIQUE_HEADERS.join(';'))
   assert.equal(data.split(';').length, 17)
   assert.match(data, /;100,00;21;21,00;121,00;/)
+  assert.equal(end, '')
+})
+
+test('writes CSV like Excel "CSV (gescheiden door lijstscheidingsteken)": ANSI, no BOM, quotes only when needed', () => {
+  const row = { values: ['Ayvens', '1', 'F-1', 'AB-12-CD', 'Type', 'Prod; met "quote"', '1-2-2026', '', '', '', '', '', -12.5, 21, 0, -12.5, '=SOM(A1) €'] }
+  const csv = createGeneriqueCsv([row])
+  const data = csv.split('\r\n')[1]
+  assert.equal(data, 'Ayvens;1;F-1;AB-12-CD;Type;"Prod; met ""quote""";1-2-2026;;;;;;-12,50;21;0,00;-12,50;\'=SOM(A1) €')
+
+  const bytes = createGeneriqueCsvBytes([row])
+  assert.notEqual(bytes[0], 0xef) // geen UTF-8 BOM
+  assert.deepEqual([...encodeWindows1252('N° coût €')], [0x4e, 0xb0, 0x20, 0x63, 0x6f, 0xfb, 0x74, 0x20, 0x80])
+  assert.equal(decodeCsvBytes(bytes), csv)
+})
+
+test('merges Generique files from ANSI CSV, UTF-8 CSV and Excel rows into one upload', () => {
+  const first = createGeneriqueCsvBytes([
+    { values: ['Ayvens', '10', 'A-1', 'AA-11-BB', 'Lease', 'Coût', '1-2-2026', '', '', '', '', '', 100, 21, 21, 121, 'x'] },
+  ])
+  const oldUtf8 = new TextEncoder().encode(`\uFEFF"${GENERIQUE_HEADERS.join('";"')}"\r\n"Arval";"20";"B-2";"";"Brandstof";"";"3-2-2026";"";"";"";"";"";50,00;21;10,50;60,50;"oud"\r\n\r\n`)
+  const records = [
+    ...parseGeneriqueWorksheetRows(parseCsvText(decodeCsvBytes(first)), 'a.csv'),
+    ...parseGeneriqueWorksheetRows(parseCsvText(decodeCsvBytes(oldUtf8)), 'b.csv'),
+    // Excel: kolommen in andere volgorde en een echte datum als serienummer.
+    ...parseGeneriqueWorksheetRows([
+      ['Commentaire', ...GENERIQUE_HEADERS.slice(0, 16)],
+      ['z', 'Alphabet', '30', 'C-3', 'CC-33-DD', 'Schade', '', 45356, '', '', '', '', '', 12.5, 21, 2.625, 15.125],
+    ], 'c.xlsx'),
+  ]
+  const rows = mapGeneriqueRows(records)
+
+  assert.equal(rows.length, 3)
+  assert.equal(rows[0].values[1], '10')
+  assert.equal(rows[0].values[5], 'Coût')
+  assert.equal(rows[1].values[0], 'Arval')
+  assert.equal(rows[1].missingPlate, true)
+  assert.deepEqual(rows[2].values.slice(0, 7), ['Alphabet', '30', 'C-3', 'CC-33-DD', 'Schade', '', '5-3-2024'])
+  assert.equal(rows[2].values[16], 'z')
+
+  const lines = createGeneriqueCsv(rows).split('\r\n')
+  assert.equal(lines.length, 5)
+  assert.equal(lines[1], 'Ayvens;10;A-1;AA-11-BB;Lease;Coût;1-2-2026;;;;;;100,00;21;21,00;121,00;x')
+  assert.equal(lines[2], 'Arval;20;B-2;;Brandstof;;3-2-2026;;;;;;50,00;21;10,50;60,50;oud')
+  assert.equal(lines[3], 'Alphabet;30;C-3;CC-33-DD;Schade;;5-3-2024;;;;;;12,50;21;2,63;15,13;z')
 })
 
 test('finds Alphabet headers and only maps record type 1 invoice lines', () => {

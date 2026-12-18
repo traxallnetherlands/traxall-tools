@@ -10,15 +10,29 @@
   </head>
   <body>
     <main class="tool-app">
-      <section id="selection-screen" class="panel">
-        <div class="section-heading">
-          <div>
-            <h1>Kies uploadwijze</h1>
-            <p>Selecteer de leverancier waarvan je de factuurregels wilt verwerken.</p>
+      <div id="selection-screen" class="selection-screen">
+        <section class="panel">
+          <div class="section-heading">
+            <div>
+              <h1>Kies uploadwijze</h1>
+              <p>Selecteer de leverancier waarvan je de factuurregels wilt verwerken.</p>
+            </div>
           </div>
-        </div>
-        <div id="supplier-options" class="supplier-grid" aria-label="Leveranciers"></div>
-      </section>
+          <div id="supplier-options" class="supplier-grid" aria-label="Leveranciers"></div>
+        </section>
+
+        <section class="panel">
+          <div class="section-heading">
+            <div>
+              <h1>Generique-merger</h1>
+              <p>Combineer je Generique-bestanden in één uploadbestand</p>
+            </div>
+          </div>
+          <div class="supplier-grid merger-grid">
+            <div id="merger-option" class="merger-option"></div>
+          </div>
+        </section>
+      </div>
 
       <section id="workflow-screen" class="workflow-screen" hidden>
         <button id="back-button" class="back-button" type="button">← Kies een andere uploadwijze</button>
