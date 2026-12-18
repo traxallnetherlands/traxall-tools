@@ -18,6 +18,7 @@ import arvalLogo from './assets/Logo-Arval.webp'
 import athlonLogo from './assets/Logo-Athlon.png'
 import ayvensLogo from './assets/Logo-Ayvens.png'
 import leaseplanLogo from './assets/Logo-Leaseplan.png'
+import mhcLogo from './assets/Logo-MHC.png'
 import traxitLogo from './assets/logo-trax-it.png'
 import easyrentLogo from './assets/Logo-Easyrent.png'
 import wagenplanLogo from './assets/Logo-Wagenplan.png'
@@ -548,6 +549,7 @@ function App() {
     ayvens: ayvensLogo,
     easyrent: easyrentLogo,
     leaseplan: leaseplanLogo,
+    mhc: mhcLogo,
     traxit: traxitLogo,
     wagenplan: wagenplanLogo,
   })

@@ -1,5 +1,6 @@
 import {
   createGeneriqueCsvBytes,
+  pdfItemsToLines,
   GENERIQUE_HEADERS,
   SUPPLIER_PROCESSORS,
 } from './processing.js'
@@ -65,6 +66,17 @@ const uploadModes = [
       { id: 'leaseplan', name: 'Ayvens (ex-Leaseplan)', logo: logoParams.get('leaseplan') },
     ],
     fields: [{ id: 'factuurregels', label: 'Factuurregels', multiple: true }],
+  },
+  {
+    id: 'mhc',
+    name: 'MHC',
+    logo: logoParams.get('mhc'),
+    implemented: true,
+    // Twee velden naast elkaar, zodat factuurregels en PDF's los uit hun map gesleept kunnen worden.
+    fields: [
+      { id: 'factuurregels', label: 'Factuurregels', multiple: true },
+      { id: 'pdfs', label: 'PDF-facturen', multiple: true, kind: 'pdf' },
+    ],
   },
 ]
 
@@ -307,24 +319,70 @@ function showSelection() {
   selectionScreen.hidden = false
 }
 
-function fileIsSupported(file) {
-  return /\.(xlsx|xls|csv)$/i.test(file.name)
+const FIELD_FILE_TYPES = {
+  pdf: { pattern: /\.pdf$/i, accept: '.pdf', hint: 'Sleep PDF-facturen hierheen of klik om te kiezen (.pdf)', error: 'Gebruik in dit veld alleen PDF-bestanden.' },
+  sheet: { pattern: /\.(xlsx|xls|csv)$/i, accept: '.xlsx,.xls,.csv', hint: 'Sleep bestanden hierheen of klik om te kiezen (.xlsx, .xls, .csv)', error: 'Gebruik alleen Excel-bestanden (.xlsx, .xls) of CSV-bestanden.' },
+}
+
+function fieldFileType(field) {
+  return FIELD_FILE_TYPES[field.kind] ?? FIELD_FILE_TYPES.sheet
+}
+
+function isPdf(file) {
+  return /\.pdf$/i.test(file.name)
+}
+
+// pdf.js wordt pas geladen als er PDF's verwerkt moeten worden.
+const PDFJS_URL = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build'
+let pdfjsPromise = null
+
+function loadPdfjs() {
+  pdfjsPromise ??= import(`${PDFJS_URL}/pdf.min.mjs`).then((pdfjs) => {
+    pdfjs.GlobalWorkerOptions.workerSrc = `${PDFJS_URL}/pdf.worker.min.mjs`
+    return pdfjs
+  }).catch((error) => {
+    pdfjsPromise = null
+    throw new Error(`De PDF-bibliotheek kon niet worden geladen (${error.message}). Controleer je internetverbinding.`)
+  })
+  return pdfjsPromise
+}
+
+async function readPdfLines(file) {
+  const pdfjs = await loadPdfjs()
+  const document = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise
+  const lines = []
+  for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
+    const page = await document.getPage(pageNumber)
+    lines.push(...pdfItemsToLines((await page.getTextContent()).items))
+  }
+  await document.destroy()
+  return lines
+}
+
+// Bij veel bestanden (bijv. alle PDF-facturen) een samenvatting in plaats van alle namen.
+function describeFiles(files) {
+  if (!files.length) return 'Nog geen bestanden gekozen'
+  if (files.length <= 6) return files.map((file) => file.name).join(', ')
+  const pdfs = files.filter(isPdf).length
+  const others = files.filter((file) => !isPdf(file))
+  const parts = []
+  if (others.length) parts.push(others.length <= 3 ? others.map((file) => file.name).join(', ') : `${others.length} bestanden`)
+  if (pdfs) parts.push(`${pdfs} PDF's`)
+  return parts.join(' + ')
 }
 
 function updateUploadField(field, zone, fileList) {
   const files = Array.from(fileList)
-  const supported = files.filter(fileIsSupported)
+  const supported = files.filter((file) => fieldFileType(field).pattern.test(file.name))
   const fileInfo = zone.querySelector('.upload-file-list')
   if (supported.length !== files.length) {
-    setOperationStatus('Gebruik alleen Excel-bestanden (.xlsx, .xls) of CSV-bestanden.', true)
+    setOperationStatus(fieldFileType(field).error, true)
     return
   }
 
   selectedFiles.set(field.id, supported)
   zone.classList.toggle('has-files', supported.length > 0)
-  fileInfo.textContent = supported.length
-    ? supported.map((file) => file.name).join(', ')
-    : 'Nog geen bestanden gekozen'
+  fileInfo.textContent = describeFiles(supported)
   resultRows = []
   resultsCount.textContent = 'Nog geen resultaten'
   resultsWarning.textContent = ''
@@ -344,7 +402,7 @@ function renderUploadFields(supplier) {
     input.id = `upload-${field.id}`
     input.className = 'file-input'
     input.type = 'file'
-    input.accept = '.xlsx,.xls,.csv'
+    input.accept = fieldFileType(field).accept
     input.multiple = field.multiple
     input.addEventListener('change', () => {
       updateUploadField(field, zone, input.files)
@@ -373,7 +431,7 @@ function renderUploadFields(supplier) {
 
     const hint = document.createElement('span')
     hint.className = 'upload-hint'
-    hint.textContent = 'Sleep bestanden hierheen of klik om te kiezen (.xlsx, .xls, .csv)'
+    hint.textContent = fieldFileType(field).hint
 
     const fileList = document.createElement('span')
     fileList.className = 'upload-file-list'
@@ -444,7 +502,7 @@ function renderResultRows() {
 
   const rows = resultRows.map((result) => {
     const row = document.createElement('tr')
-    if (result.missingPlate || result.multiplePlates) row.classList.add('missing-plate')
+    if (result.missingPlate || result.multiplePlates || result.needsCheck) row.classList.add('missing-plate')
     result.values.forEach((value, index) => {
       const cell = document.createElement('td')
       cell.textContent = formatCell(value, index)
@@ -469,6 +527,7 @@ function renderWarnings() {
   }
   if (missingAmounts) messages.push(`Bedrag ontbreekt of is ongeldig bij ${missingAmounts} regel(s).`)
   if (missingVatRates) messages.push(`BTW-percentage ontbreekt of is ongeldig bij ${missingVatRates} regel(s).`)
+  messages.push(...(resultRows.notices ?? []))
 
   resultsWarning.textContent = messages.join(' ')
   resultsWarning.hidden = messages.length === 0
@@ -485,9 +544,19 @@ async function processInvoices() {
   resetResults()
   try {
     const records = []
-    for (const file of files) {
+    // Eerst de factuurregels, daarna alleen de PDF's die daarvoor nodig zijn.
+    for (const file of files.filter((item) => !isPdf(item))) {
       try {
         records.push(...await parseWorkbook(file, processor))
+      } catch (error) {
+        throw new Error(`${file.name}: ${error.message}`)
+      }
+    }
+    const pdfs = files.filter((item) => isPdf(item) && processor.acceptsPdf && processor.wantsPdf(item.name, records))
+    for (const [index, file] of pdfs.entries()) {
+      setOperationStatus(`PDF's worden gelezen (${index + 1}/${pdfs.length})...`)
+      try {
+        records.push(...processor.parsePdfLines(await readPdfLines(file), file.name))
       } catch (error) {
         throw new Error(`${file.name}: ${error.message}`)
       }

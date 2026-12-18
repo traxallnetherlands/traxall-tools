@@ -7,6 +7,12 @@ import {
   encodeWindows1252,
   GENERIQUE_HEADERS,
   mapGeneriqueRows,
+  mapMhcRows,
+  mhcPdfProduct,
+  parseMhcPdfLines,
+  pdfItemsToLines,
+  parseMhcText,
+  parseMhcWorksheetRows,
   parseCsvText,
   parseGeneriqueWorksheetRows,
   findAlphabetHeaderIndex,
@@ -523,4 +529,122 @@ test('uses the replacement plate for Ayvens and flags multiple or missing plates
   assert.deepEqual([none.values[3], none.missingPlate], ['', true])
   // Zonder btw-bedrag blijft een leeg percentage leeg en gemarkeerd.
   assert.deepEqual([none.values[13], none.missingVatRate], ['', true])
+})
+
+// Fictieve MHC-regels in dezelfde pipe-indeling als de echte export.
+const MHC_BASE = 'Testbedrijf B.V.||5000001|AB123C||Jansen, P.||TESTMERK Model 1'
+function mhcResults(...lines) {
+  return mapMhcRows(parseMhcWorksheetRows(parseMhcText(lines.join('\r\n')), 'mhc.csv'))
+}
+
+test('maps MHC lease terms into lease and fuel advance rows', () => {
+  const rows = mhcResults(
+    `26VLT000001|01/12/2026|LeaseTermijnen|2000001|${MHC_BASE}|151,75|977,20|205,23|825,45|29,93|175,30|01/12/2026|31/12/2026`,
+  )
+  assert.equal(rows.length, 2)
+  assert.deepEqual(rows[0].values, ['MHC', '2000001', '26VLT000001', 'AB123C', 'LeaseTermijnen', 'Leasetarief', '1-12-2026', '1-12-2026', '31-12-2026', '', '', '', 825.45, 21, 175.3, 1000.75, 'LeaseTermijnen - Leasetarief'])
+  assert.deepEqual(rows[1].values.slice(5, 17), ['Brandstofvoorschot', '1-12-2026', '1-12-2026', '31-12-2026', '', '', '', 151.75, 21, 29.93, 181.68, 'LeaseTermijnen - Brandstofvoorschot'])
+})
+
+test('splits MHC fuel settlements into 21% and 0% rows and computes VAT', () => {
+  const rows = mhcResults(
+    `26VDX000002|30/09/2026|BrandstofAfrekening|2000001|Testbedrijf B.V.||5000001|AB123C|74300|Jansen, P.||TESTMERK Model 1||-37,93|-142,50|104,57|77,10|27,47|01/09/2026|30/09/2026||`,
+    `26VDX000003|30/09/2026|BrandstofAfrekening|2000001|${MHC_BASE}||-95,03|-142,50|47,47|47,47|0,00|01/09/2026|30/09/2026||`,
+  )
+  assert.equal(rows.length, 3)
+  assert.deepEqual(rows[0].values.slice(5, 16), ['Brandstof', '30-9-2026', '1-9-2026', '30-9-2026', '', '', '', -65.4, 21, -13.73, -79.13])
+  assert.deepEqual(rows[1].values.slice(5, 17), ['Brandstof 0% btw', '30-9-2026', '1-9-2026', '30-9-2026', '', '', '', 27.47, 0, 0, 27.47, 'BrandstofAfrekening - Brandstof 0% btw'])
+  assert.deepEqual(rows[2].values.slice(12, 16), [-95.03, 21, -19.96, -114.99])
+})
+
+test('reads MHC fines with multi-line descriptions, fine date and details', () => {
+  const fine = [
+    `25VDX000004|26/02/2026|Boete|2000001|${MHC_BASE}`,
+    'Omschr. overtreding   : Overschrijding maximum snelheid buiten de bebouwde kom, met 4 km/h  ',
+    '(verkeersbord A 1)',
+    '                    ',
+    'Pleegdatum            :   21/02/2026                  Tijdstip   :  12:24                       ',
+    'In de gemeente        :   Teststad Hallstraat 5 Feitcode   :  VA004                       ',
+    'Plaatsaanduiding      :   N231 Testweg                                           ',
+    'Kenmerk administratie :   zie link voor details       Fotofilm   :  zie link voor details       ',
+    'Opgelegde sanctie     :   42,00 EURO                  Te betalen :  42,00 EURO                  ',
+    '                                                      Beroepdat  :  05/04/2026                  ',
+    '42,00|42,00|0,00||',
+  ].join('|')
+  const [row] = mhcResults(fine)
+  assert.equal(row.values[5], 'Boete')
+  assert.deepEqual(row.values.slice(6, 16), ['26-2-2026', '21-2-2026', '21-2-2026', '', '', '', 42, 0, 0, 42])
+  assert.equal(row.values[16], 'Boete - Overschrijding maximum snelheid buiten de bebouwde kom, met 4 km/h (verkeersbord A 1) - Pleegdatum: 21-2-2026 12:24 - Gemeente: Teststad Hallstraat 5 - Plaats: N231 Testweg')
+})
+
+test('maps other MHC charges and skips rows without amounts', () => {
+  const rows = mhcResults(
+    'Fact.#|Fact.dat|Omschrijving|Deb.#',
+    `26VDX000005|16/12/2026|OverigeDoorbelastingen|2000001|${MHC_BASE}|58,00|70,18|12,18||`,
+    `25VDX000006|03/07/2025|DoorbelastingSchade|2000001|${MHC_BASE}|-300,00|-300,00|0,00||`,
+    `26VLT000007|07/10/2026|ContractWijziging|2000001|${MHC_BASE}||`,
+  )
+  assert.equal(rows.length, 2)
+  assert.deepEqual(rows[0].values.slice(4, 17), ['OverigeDoorbelastingen', 'OverigeDoorbelastingen', '16-12-2026', '16-12-2026', '16-12-2026', '', '', '', 58, 21, 12.18, 70.18, 'OverigeDoorbelastingen'])
+  assert.equal(rows[0].needsCheck, true)
+  assert.deepEqual(rows[1].values.slice(12, 16), [-300, 0, 0, -300])
+  assert.equal(rows.notices[0], '1 MHC-regel(s) zonder bedragen overgeslagen.')
+  assert.match(rows.notices[1], /Geen PDF gevonden voor 2 regel/)
+})
+
+test('reads MHC PDF lines per plate into fixed Produit values', () => {
+  const pdf = (invoice, ...body) => [
+    'FACTUUR', `Factuurnummer : ${invoice}`, 'Kenteken Dossier Berijder Kostenplaats Bedrag', ...body,
+    'Totaal bedrag exclusief BTW 1,00',
+  ]
+  const records = [
+    ...parseMhcPdfLines(pdf('26VDX000010', 'AB-123-C 5000001 Jansen, P.', 'TESTMERK Model 1', 'Overige doorbelastingen',
+      'Claim: Doorbelasting eigen risico(s) voor incident op 02/08/2026 68,00', 'Incidentnummer: 506264650 0,00',
+      'Omschrijving: Glas - Barst in ruit (vervanging) 0,00'), 'a.pdf'),
+    ...parseMhcPdfLines(pdf('26VDX000011', 'AB-123-C 5000001 Jansen, P.', 'Overige doorbelastingen',
+      'Tol: Tol Blankenburgtunnel A24 / Blankenburgverbinding NLD 01/11/2026 1,57', 'Transport: 1,57',
+      'CD-45-EF 5000002 Pietersen, K.', 'Extra kilometers: Betreft extra gereden kilometers met vervangende of huurauto. 6,20',
+      'Vervangend vervoer: Hierbij belasten wij u een vervangende / huur auto, inzetdatum 31/10/2025 07:00:00 77,50'), 'b.pdf'),
+    ...parseMhcPdfLines(pdf('25VDX000012', 'AB-123-C 5000001 Jansen, P.', 'Omschrijving schade: Doorbelaste schade conform innamerapport',
+      '-300,00', 'Specificatie (niet acceptabele schades)', 'Eigen risico contract = 150,00'), 'c.pdf'),
+  ]
+  assert.deepEqual(records[1].pdf.sections, [{ plate: 'AB123C', product: 'Tolkosten' }, { plate: 'CD45EF', product: 'Vervangend vervoer' }])
+
+  const base = (invoice, type, plate) => `${invoice}|01/12/2026|${type}|2000001|Testbedrijf B.V.||5000001|${plate}||Jansen, P.||TESTMERK|10,00|12,10|2,10||`
+  const rows = mapMhcRows([...parseMhcWorksheetRows(parseMhcText([
+    base('26VDX000010', 'OverigeDoorbelastingen', 'AB123C'),
+    base('26VDX000011', 'OverigeDoorbelastingen', 'AB123C'),
+    base('26VDX000011', 'OverigeDoorbelastingen', 'CD45EF'),
+    base('25VDX000012', 'DoorbelastingSchade', 'AB123C'),
+  ].join('\n')), 'mhc.csv'), ...records])
+  assert.deepEqual(rows.map((row) => [row.values[4], row.values[5], row.values[16]]), [
+    ['OverigeDoorbelastingen', 'Ruitschade', 'OverigeDoorbelastingen - Ruitschade'],
+    ['OverigeDoorbelastingen', 'Tolkosten', 'OverigeDoorbelastingen - Tolkosten'],
+    ['OverigeDoorbelastingen', 'Vervangend vervoer', 'OverigeDoorbelastingen - Vervangend vervoer'],
+    ['DoorbelastingSchade', 'Innameschade', 'DoorbelastingSchade - Innameschade'],
+  ])
+  assert.equal(rows.notices, undefined)
+})
+
+test('classifies MHC PDF cost lines without variable numbers', () => {
+  assert.equal(mhcPdfProduct('Reparatie & Onderhoud: Kosten Poolbeheer Fleetport L115LR.'), 'Poolkosten')
+  assert.equal(mhcPdfProduct('Eigen Risico: Hierbij brengen wij u het vervangen van een band links voor in rekening ivm schade'), 'Bandenschade')
+  assert.equal(mhcPdfProduct('Claim: Doorbelasting eigen risico(s) voor incident op 25/06/2026 Omschrijving: Innameschade'), 'Innameschade')
+  assert.equal(mhcPdfProduct('Claim: Doorbelasting eigen risico(s) voor incident op 25/06/2026 Omschrijving: Manoeuvreren - Gaat parkeren'), 'Eigen risico schade')
+  assert.equal(mhcPdfProduct('Schadereparatie: Doorbelasting schouwing'), 'Schouwingskosten')
+  assert.equal(mhcPdfProduct('Kosten voortijdige beëindiging leasecontract.'), 'Voortijdige beëindiging')
+  assert.equal(mhcPdfProduct('Overzetten contract naar nieuwe contractant.'), 'Contractoverzetting')
+  assert.equal(mhcPdfProduct('Iets onbekends'), null)
+  assert.deepEqual(pdfItemsToLines([
+    { str: '450,00', transform: [1, 0, 0, 1, 500, 700] },
+    { str: 'Claim:', transform: [1, 0, 0, 1, 50, 701] },
+    { str: 'Kop', transform: [1, 0, 0, 1, 50, 760] },
+  ]), ['Kop', 'Claim: 450,00'])
+})
+
+test('always leaves Generique columns J, K and L empty', () => {
+  const csv = createGeneriqueCsv([{ values: ['A', '1', 'F', 'AB12CD', 'T', 'P', '1-1-2026', '', '', '2-1-2026', 74300, 3, 10, 21, 2.1, 12.1, 'x'] }])
+  assert.equal(csv.split('\r\n')[1], 'A;1;F;AB12CD;T;P;1-1-2026;;;;;;10,00;21;2,10;12,10;x')
+  const [merged] = mapGeneriqueRows(parseGeneriqueWorksheetRows([GENERIQUE_HEADERS, ['A', '1', 'F', 'AB12CD', 'T', 'P', '1-1-2026', '', '', '2-1-2026', '74300', '3', '10', '21', '2,1', '12,1', 'x']], 'g.csv'))
+  assert.deepEqual(merged.values.slice(9, 12), ['', '', ''])
 })

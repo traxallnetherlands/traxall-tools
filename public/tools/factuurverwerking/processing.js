@@ -892,7 +892,326 @@ export function mapAyvensRows(records, { supplierName = 'Ayvens' } = {}) {
   })
 }
 
+// MHC levert een pipe-bestand ('|') zonder kopregel. Vaste velden per regel:
+// 0 factuurnummer, 1 factuurdatum, 2 regelsoort, 3 debiteurnummer, 7 kenteken,
+// 8 kilometerstand; daarna verschilt de indeling per regelsoort.
+const MHC_FINE_LABELS = [
+  ['In de gemeente', 'Gemeente'],
+  ['Plaatsaanduiding', 'Plaats'],
+  ['Kenmerk administratie', 'Kenmerk'],
+]
+const MHC_UNKNOWN_VALUE = /^zie link voor details$/i
+
+function isMhcRow(row) {
+  return Array.isArray(row)
+    && hasValue(row[0])
+    && /^[A-Za-z]+$/.test(textValue(row[2]))
+    && parseDateParts(row[1]) !== null
+}
+
+export function parseMhcText(text) {
+  return text.split(/\r?\n/).filter((line) => line.trim()).map((line) => line.split('|'))
+}
+
+export function findMhcHeaderIndex(rows) {
+  return rows.findIndex(isMhcRow)
+}
+
+export function parseMhcWorksheetRows(rows, sourceName) {
+  return rows.filter(isMhcRow).map((cells) => ({ cells, source: sourceName }))
+}
+
+function mhcFineValue(lines, label) {
+  for (const line of lines) {
+    // MHC kapt lange waarden af, waardoor het tweede label (bijv. Feitcode) er direct achter staat.
+    const match = line.match(new RegExp(
+      `${label}\\s*:\\s*(.+?)(?:\\s{2,}|\\s+(?:Tijdstip|Feitcode|Gecorrig\\.|Fotofilm|Te betalen|Na 2e verh\\.)\\s*:|$)`,
+    ))
+    if (match) {
+      const value = collapseSpaces(match[1])
+      return MHC_UNKNOWN_VALUE.test(value) ? '' : value
+    }
+  }
+  return ''
+}
+
+// Boeteregels: 13-15 tekstregels (de omschrijving kan over meer regels lopen), daarna
+// bedrag excl., bedrag incl. en btw. De bedragen staan direct na de regel 'Beroepdat'.
+function mhcFineParts(cells) {
+  let amountIndex = cells.findLastIndex((value) => /Beroepdat/.test(textValue(value))) + 1
+  if (amountIndex <= 0) {
+    amountIndex = cells.findIndex((value, index) => index >= 12
+      && [0, 1, 2].every((offset) => !/:/.test(textValue(cells[index + offset])) && parseNumber(cells[index + offset]) !== null))
+  }
+  const lines = cells.slice(12, amountIndex > 0 ? amountIndex : undefined).map(textValue)
+  const descriptionLines = []
+  for (const [index, line] of lines.entries()) {
+    if (index > 0 && (!line || /:/.test(line))) break
+    descriptionLines.push(index === 0 ? line.replace(/^Omschr\. overtreding\s*:\s*/, '') : line)
+  }
+  return {
+    description: collapseSpaces(descriptionLines.join(' ')),
+    date: parseDateParts(mhcFineValue(lines, 'Pleegdatum')),
+    time: mhcFineValue(lines, 'Tijdstip'),
+    details: MHC_FINE_LABELS
+      .map(([label, name]) => [name, mhcFineValue(lines, label)])
+      .filter(([, value]) => value),
+    amounts: amountIndex > 0 ? cells.slice(amountIndex, amountIndex + 3).map(parseNumber) : [null, null, null],
+  }
+}
+
+// --- MHC-PDF's: vaste Produit-waarden voor OverigeDoorbelastingen en DoorbelastingSchade ---
+// Produit wordt samen met Type coût gebruikt voor mapping; daarom alleen vaste teksten,
+// nooit nummers of datums uit de PDF.
+const MHC_PDF_TYPES = ['OverigeDoorbelastingen', 'DoorbelastingSchade']
+const MHC_PLATE_LINE = /^([A-Z0-9]{1,3}-[A-Z0-9]{1,3}-[A-Z0-9]{1,3})\s+\d{6,8}\b/
+const MHC_AMOUNT_END = /\s(-?\d{1,3}(?:\.\d{3})*,\d{2})$/
+const MHC_BODY_END = /^(Het totaalbedrag|Voor een uitgebreide|Totaal bedrag|Vervaldatum|Mocht u)/
+// Toelichtende regels bij een kostenregel (bedrag 0,00 of subtotaal), geen eigen kosten.
+const MHC_DETAIL_LABELS = /^(Transport|Incidentnummer|Omschrijving|Feitelijke bestuurder|Reden van inzet|Aantal dagen)\s*:/i
+
+// Volgorde telt: de eerste regel die past bepaalt de Produit.
+const MHC_PRODUCT_RULES = [
+  [/fleetport|poolbeheer/, 'Poolkosten'],
+  [/^tol\b/, 'Tolkosten'],
+  [/\bband(en)?\b|schadeband/, 'Bandenschade'],
+  [/omschrijving: glas\b/, 'Ruitschade'],
+  [/innameschade|conform innamerapport/, 'Innameschade'],
+  [/^claim\b|eigen risico/, 'Eigen risico schade'],
+  [/schouwing/, 'Schouwingskosten'],
+  [/extra (gereden )?kilometers/, 'Extra kilometers'],
+  [/vervangend vervoer|vervangende/, 'Vervangend vervoer'],
+  [/voortijdige be[eë]indiging/, 'Voortijdige beëindiging'],
+  [/overzetten (van )?(het )?contract/, 'Contractoverzetting'],
+]
+
+export function mhcPdfProduct(text) {
+  const normalized = collapseSpaces(text).toLowerCase()
+  return MHC_PRODUCT_RULES.find(([pattern]) => pattern.test(normalized))?.[1] ?? null
+}
+
+// Zet pdf.js-tekstitems om naar regels: items op (bijna) dezelfde hoogte, van links naar rechts.
+export function pdfItemsToLines(items) {
+  const rows = []
+  for (const item of items) {
+    if (!textValue(item.str)) continue
+    const y = item.transform[5]
+    let row = rows.find((candidate) => Math.abs(candidate.y - y) <= 2)
+    if (!row) rows.push(row = { y, items: [] })
+    row.items.push(item)
+  }
+  return rows
+    .sort((a, b) => b.y - a.y)
+    .map((row) => collapseSpaces(row.items.sort((a, b) => a.transform[4] - b.transform[4]).map((item) => item.str).join(' ')))
+}
+
+// Leest per kenteken de kostenregels uit een MHC-PDF en bepaalt de Produit.
+export function parseMhcPdfLines(lines, sourceName) {
+  const invoice = lines.join('\n').match(/Factuurnummer\s*:\s*([A-Z0-9]+)/)?.[1] ?? ''
+  const sections = []
+  let section = null
+  let inBody = false
+  for (const line of lines) {
+    const plate = line.match(MHC_PLATE_LINE)
+    if (plate) {
+      // Op een vervolgpagina staat hetzelfde kenteken opnieuw: dan doorgaan in dezelfde sectie.
+      const plateKey = plate[1].replace(/-/g, '')
+      section = sections.find((candidate) => candidate.plate === plateKey)
+      if (!section) sections.push(section = { plate: plateKey, lines: [], items: [] })
+      inBody = true
+      continue
+    }
+    if (!section || !inBody) continue
+    if (MHC_BODY_END.test(line) || /^Specificatie/i.test(line)) {
+      inBody = false
+      continue
+    }
+    section.lines.push(line)
+    const amount = line.match(MHC_AMOUNT_END)
+    if (MHC_DETAIL_LABELS.test(line)) {
+      const last = section.items.at(-1)
+      if (last && /^Omschrijving\s*:/i.test(line)) last.text += ` ${line.replace(MHC_AMOUNT_END, '')}`
+      continue
+    }
+    if (amount && line.replace(MHC_AMOUNT_END, '').trim()) {
+      section.items.push({ text: line.replace(MHC_AMOUNT_END, ''), amount: Math.abs(parseNumber(amount[1]) ?? 0) })
+    }
+  }
+
+  return [{
+    source: sourceName,
+    pdf: {
+      invoice,
+      sections: sections.map(({ plate, lines: sectionLines, items }) => {
+        const classified = items.map((item) => ({ ...item, product: mhcPdfProduct(item.text) })).filter((item) => item.product)
+        // Meerdere kostensoorten op één kenteken: de soort met het hoogste bedrag telt.
+        const main = classified.sort((a, b) => b.amount - a.amount)[0]
+        return { plate, product: main?.product ?? mhcPdfProduct(sectionLines.join(' ')) }
+      }),
+    },
+  }]
+}
+
+function mhcPdfProductIndex(records) {
+  const index = new Map()
+  for (const { pdf } of records.filter((record) => record.pdf?.invoice)) {
+    for (const { plate, product } of pdf.sections) index.set(`${pdf.invoice}|${plate}`, product)
+    if (pdf.sections.length === 1) index.set(pdf.invoice, pdf.sections[0].product)
+    if (!pdf.sections.length) index.set(pdf.invoice, null)
+  }
+  return index
+}
+
+// Btw-percentage uit bedrag en btw (bijv. 12,18 / 58,00 = 21); '|| 0' voorkomt -0.
+function mhcVatRate(net, vat) {
+  return net ? Math.round(((vat ?? 0) / net) * 100) || 0 : 0
+}
+
+function mhcRow(cells, supplierName, { product, start, end, net, vatRate, vatAmount, total, comment, needsCheck = false }) {
+  const invoiceDate = parseDateParts(cells[1])
+  const plate = textValue(cells[7])
+  return {
+    values: [
+      supplierName, textValue(cells[3]), textValue(cells[0]), plate, textValue(cells[2]), product,
+      formatDateParts(invoiceDate), formatDateParts(start ?? invoiceDate), formatDateParts(end ?? invoiceDate),
+      '', '', '', net ?? '', vatRate ?? '', vatAmount ?? '', total ?? '',
+      comment ?? combinedText([...new Set([textValue(cells[2]), product])]),
+    ],
+    missingPlate: !plate,
+    needsCheck,
+    missingAmount: net === null,
+    missingVatRate: vatRate === null,
+  }
+}
+
+export function mapMhcRows(records, { supplierName = 'MHC' } = {}) {
+  const results = []
+  let withoutAmounts = 0
+  let withoutPdf = 0
+  let unrecognized = 0
+  const pdfProducts = mhcPdfProductIndex(records)
+  for (const { cells } of records.filter((record) => record.cells)) {
+    const type = textValue(cells[2])
+    const amount = (index) => parseNumber(cells[index])
+
+    if (type === 'LeaseTermijnen') {
+      // N (excl.) = leasetarief P + brandstofvoorschot M; btw O = R (lease) + Q (voorschot).
+      const period = { start: parseDateParts(cells[18]), end: parseDateParts(cells[19]) }
+      const parts = [['Leasetarief', amount(15), amount(17)], ['Brandstofvoorschot', amount(12), amount(16)]]
+      for (const [product, net, vat] of parts) {
+        if (!net && product === 'Brandstofvoorschot') continue
+        results.push(mhcRow(cells, supplierName, {
+          product, ...period, net, vatRate: 21, vatAmount: vat, total: net === null ? null : roundMoney(net + (vat ?? 0)),
+        }))
+      }
+      continue
+    }
+
+    if (type === 'BrandstofAfrekening') {
+      // Geen btw in de bron: N is excl. btw, R is het btw-vrije (0%) deel van het verbruik.
+      const period = { start: parseDateParts(cells[18]), end: parseDateParts(cells[19]) }
+      const net = amount(13)
+      const zeroRated = amount(17) ?? 0
+      if (net === null) {
+        withoutAmounts += 1
+        continue
+      }
+      const taxable = roundMoney(net - zeroRated)
+      if (taxable || !zeroRated) {
+        const vat = roundMoney(taxable * 0.21)
+        results.push(mhcRow(cells, supplierName, {
+          product: 'Brandstof', ...period, net: taxable, vatRate: 21, vatAmount: vat, total: roundMoney(taxable + vat),
+        }))
+      }
+      if (zeroRated) {
+        results.push(mhcRow(cells, supplierName, {
+          product: 'Brandstof 0% btw', ...period, net: zeroRated, vatRate: 0, vatAmount: 0, total: zeroRated,
+        }))
+      }
+      continue
+    }
+
+    if (type === 'Boete') {
+      const fine = mhcFineParts(cells)
+      const [net, total, vat] = fine.amounts
+      if (net === null) {
+        withoutAmounts += 1
+        continue
+      }
+      const dateText = [formatDateParts(fine.date), fine.time].filter(Boolean).join(' ')
+      results.push(mhcRow(cells, supplierName, {
+        product: type,
+        start: fine.date,
+        end: fine.date,
+        net,
+        vatRate: mhcVatRate(net, vat),
+        vatAmount: vat ?? 0,
+        total: total ?? roundMoney(net + (vat ?? 0)),
+        comment: combinedText([
+          type,
+          fine.description,
+          dateText && `Pleegdatum: ${dateText}`,
+          ...fine.details.map(([name, value]) => `${name}: ${value}`),
+        ]),
+      }))
+      continue
+    }
+
+    // Overige soorten (OverigeDoorbelastingen, ContractWijziging, KilometerAfrekening,
+    // DoorbelastingSchade, ...): M excl., N incl., O btw.
+    const net = amount(12)
+    if (net === null) {
+      withoutAmounts += 1
+      continue
+    }
+    const vat = amount(14) ?? 0
+    let product = type
+    let needsCheck = false
+    if (MHC_PDF_TYPES.includes(type)) {
+      const invoice = textValue(cells[0])
+      const pdf = pdfProducts.get(`${invoice}|${textValue(cells[7]).toUpperCase()}`) ?? pdfProducts.get(invoice)
+      if (pdf === undefined) withoutPdf += 1
+      else if (pdf === null) unrecognized += 1
+      if (pdf) product = pdf
+      else needsCheck = true
+    }
+    results.push(mhcRow(cells, supplierName, {
+      product,
+      needsCheck,
+      net,
+      vatRate: mhcVatRate(net, vat),
+      vatAmount: vat,
+      total: amount(13) ?? roundMoney(net + vat),
+    }))
+  }
+  const notices = []
+  if (withoutAmounts) notices.push(`${withoutAmounts} MHC-regel(s) zonder bedragen overgeslagen.`)
+  if (withoutPdf) notices.push(`Geen PDF gevonden voor ${withoutPdf} regel(s) OverigeDoorbelastingen/DoorbelastingSchade; Produit is daar gelijk aan Type coût (gemarkeerd).`)
+  if (unrecognized) notices.push(`Kostensoort in de PDF niet herkend bij ${unrecognized} regel(s); Produit is daar gelijk aan Type coût (gemarkeerd).`)
+  if (notices.length) results.notices = notices
+  return results
+}
+
 export const SUPPLIER_PROCESSORS = {
+  mhc: {
+    name: 'MHC',
+    rawValues: true,
+    parseCsv: (buffer) => parseMhcText(decodeCsvBytes(buffer)),
+    // PDF's leveren de kostensoort (Produit) voor OverigeDoorbelastingen en DoorbelastingSchade.
+    acceptsPdf: true,
+    parsePdfLines: parseMhcPdfLines,
+    // Alleen PDF's lezen die nodig zijn: een PDF met het factuurnummer van een andere
+    // regelsoort (bijv. lease) als bestandsnaam wordt overgeslagen.
+    wantsPdf: (fileName, records) => {
+      const name = fileName.replace(/\.pdf$/i, '').trim().toUpperCase()
+      const types = records.filter((record) => record.cells && textValue(record.cells[0]).toUpperCase() === name).map((record) => textValue(record.cells[2]))
+      return !types.length || types.some((type) => MHC_PDF_TYPES.includes(type))
+    },
+    findHeaderIndex: findMhcHeaderIndex,
+    parseRows: parseMhcWorksheetRows,
+    mapRows: mapMhcRows,
+    missingSheetMessage: (fileName) => `Geen MHC-factuurregels (factuurnummer|datum|soort|...) gevonden in ${fileName}.`,
+  },
   'generique-merger': {
     name: 'Generique-merger',
     rawValues: true,
@@ -969,9 +1288,16 @@ function csvCell(value, columnIndex) {
   return csvQuote(text)
 }
 
+// Kolommen J, K en L (date d'evenement, km evenement, quantité) blijven altijd leeg.
+const GENERIQUE_EMPTY_COLUMNS = [9, 10, 11]
+
+function withEmptyColumns(values) {
+  return values.map((value, index) => (GENERIQUE_EMPTY_COLUMNS.includes(index) ? '' : value))
+}
+
 export function createGeneriqueCsv(rows) {
   const header = GENERIQUE_HEADERS.map(csvQuote).join(CSV_SEPARATOR)
-  const data = rows.map((row) => row.values.map(csvCell).join(CSV_SEPARATOR))
+  const data = rows.map((row) => withEmptyColumns(row.values).map(csvCell).join(CSV_SEPARATOR))
   return `${[header, ...data].join('\r\n')}\r\n`
 }
 
@@ -1088,7 +1414,7 @@ function generiqueValue(value, columnIndex) {
 
 export function mapGeneriqueRows(records) {
   return records.map((record) => {
-    const values = record.values.map(generiqueValue)
+    const values = withEmptyColumns(record.values.map(generiqueValue))
     return { values, source: record.source, missingPlate: !values[3] }
   })
 }
