@@ -90,14 +90,31 @@ h2 {
 }
 
 .selection-screen {
+  /* Moeten gelijk blijven aan het leveranciersraster en de panel-padding. */
+  --columns: 4;
+  --grid-gap: 14px;
+  --panel-padding: 22px;
   display: grid;
-  gap: 14px;
+  gap: 22px;
 }
 
-/* TraX-it-knop: 30% kleiner dan de leverancierstegels (breedte en hoogte). */
+/* Het merger-veld is precies een leverancierskolom breed plus de eigen padding,
+   zodat links en rechts van de TraX-it-knop evenveel witruimte staat. */
+.merger-panel {
+  width: calc(
+    (100% - 2px - 2 * var(--panel-padding) - (var(--columns) - 1) * var(--grid-gap)) / var(--columns)
+    + 2 * var(--panel-padding) + 2px
+  );
+}
+
+.merger-panel h1 {
+  overflow-wrap: anywhere;
+}
+
+/* TraX-it-knop: even breed als de leverancierstegels, 30% minder hoog. */
 .merger-option {
   display: grid;
-  width: 70%;
+  margin-top: 22px;
 }
 
 .merger-option .supplier-option {
@@ -470,6 +487,10 @@ tbody tr.missing-plate {
   .supplier-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+
+  .selection-screen {
+    --columns: 3;
+  }
 }
 
 @media (max-width: 720px) {
@@ -484,6 +505,12 @@ tbody tr.missing-plate {
   .supplier-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
+  }
+
+  .selection-screen {
+    --columns: 2;
+    --grid-gap: 10px;
+    --panel-padding: 16px;
   }
 
   .supplier-option {
