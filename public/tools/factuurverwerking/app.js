@@ -41,6 +41,19 @@ const uploadModes = [
     implemented: true,
     fields: [{ id: 'factuurregels', label: 'Factuurregels', multiple: true }],
   },
+  {
+    // Ayvens en ex-Leaseplan leveren dezelfde export; de schakelaar bepaalt kolom A.
+    id: 'ayvens-leaseplan',
+    name: 'Ayvens / Leaseplan',
+    // Op de keuzetegel alleen het Ayvens-logo; de schakelaar toont beide.
+    logo: logoParams.get('ayvens'),
+    implemented: true,
+    variants: [
+      { id: 'ayvens', name: 'Ayvens', logo: logoParams.get('ayvens') },
+      { id: 'leaseplan', name: 'Ayvens (ex-Leaseplan)', logo: logoParams.get('leaseplan') },
+    ],
+    fields: [{ id: 'factuurregels', label: 'Factuurregels', multiple: true }],
+  },
 ]
 
 const selectionScreen = document.getElementById('selection-screen')
@@ -152,7 +165,7 @@ function createSupplierOption(supplier) {
 
   const logoBox = document.createElement('span')
   logoBox.className = 'supplier-logo-box'
-  if (supplier.variants) {
+  if (supplier.variants && !supplier.logo) {
     logoBox.classList.add('stacked')
     logoBox.append(...supplier.variants.map((variant) => createLogo(variant.name, variant.logo)))
   } else {
@@ -389,7 +402,7 @@ function renderResultRows() {
 
   const rows = resultRows.map((result) => {
     const row = document.createElement('tr')
-    if (result.missingPlate) row.classList.add('missing-plate')
+    if (result.missingPlate || result.multiplePlates) row.classList.add('missing-plate')
     result.values.forEach((value, index) => {
       const cell = document.createElement('td')
       cell.textContent = formatCell(value, index)
@@ -404,9 +417,13 @@ function renderWarnings() {
   const missingPlates = resultRows.filter((row) => row.missingPlate).length
   const missingAmounts = resultRows.filter((row) => row.missingAmount).length
   const missingVatRates = resultRows.filter((row) => row.missingVatRate).length
+  const multiplePlates = resultRows.filter((row) => row.multiplePlates).length
   const messages = []
   if (missingPlates) {
     messages.push(`Kenteken ontbreekt bij ${missingPlates} regel(s); deze regels zijn gemarkeerd.`)
+  }
+  if (multiplePlates) {
+    messages.push(`Meerdere kentekens (vervangend vervoer) bij ${multiplePlates} regel(s); controleer deze gemarkeerde kentekens.`)
   }
   if (missingAmounts) messages.push(`Bedrag ontbreekt of is ongeldig bij ${missingAmounts} regel(s).`)
   if (missingVatRates) messages.push(`BTW-percentage ontbreekt of is ongeldig bij ${missingVatRates} regel(s).`)

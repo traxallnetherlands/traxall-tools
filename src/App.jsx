@@ -16,6 +16,8 @@ import excelLogo from './assets/logo-excel.png'
 import alphabetLogo from './assets/Logo-Alphabet.png'
 import arvalLogo from './assets/Logo-Arval.webp'
 import athlonLogo from './assets/Logo-Athlon.png'
+import ayvensLogo from './assets/Logo-Ayvens.png'
+import leaseplanLogo from './assets/Logo-Leaseplan.png'
 import easyrentLogo from './assets/Logo-Easyrent.png'
 import wagenplanLogo from './assets/Logo-Wagenplan.png'
 import './App.css'
@@ -542,7 +544,9 @@ function App() {
     arval: arvalLogo,
     alphabet: alphabetLogo,
     athlon: athlonLogo,
+    ayvens: ayvensLogo,
     easyrent: easyrentLogo,
+    leaseplan: leaseplanLogo,
     wagenplan: wagenplanLogo,
   })
   const frameSrc = activeTool.id === 'factuurverwerking'

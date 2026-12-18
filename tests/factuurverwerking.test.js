@@ -5,11 +5,14 @@ import {
   findAlphabetHeaderIndex,
   findArvalHeaderIndex,
   findAthlonHeaderIndex,
+  findAyvensHeaderIndex,
   findEasyrentHeaderIndex,
   formatShortDate,
   mapAthlonRows,
+  mapAyvensRows,
   mapEasyrentRows,
   parseAthlonWorksheetRows,
+  parseAyvensWorksheetRows,
   parseEasyrentWorksheetRows,
   mapAlphabetRows,
   mapArvalRows,
@@ -374,4 +377,99 @@ test('uses the preceding T25 date for Easyrent own risk and Excel dates for the 
   assert.equal(withoutDamageDate.values[7], '')
   assert.equal(withoutDamageDate.invalidDateCount, 2)
   assert.equal(SUPPLIER_PROCESSORS.easyrent.rawValues, true)
+})
+
+const AYVENS_HEADERS = [
+  'Debiteurnummer', 'Klant', 'Naam bedrijf deel 1', 'Naam bedrijf deel 2', 'Naam bedrijf deel 3', 'Kostenplaats',
+  'Extern factuurnummer', 'Datum factuur', 'Soort factuur', 'Soort factuuromschrijving', 'Faktuuromschrijving',
+  'Oms BTW-vrije comp', 'Begin periode datum', 'Eind periode datum', 'Contractnummer ', 'Kenteken',
+  'Vervangend vervoer contractnummer', 'Schade dossiernummer', 'Naam berijder', 'Percentage btw',
+  'Bedrag exclusief btw', 'Bedrag btw', 'Bedrag inclusief btw', 'Registratienummer',
+  'tekst_1', 'tekst_2', 'tekst_3', 'tekst_4', 'tekst_5', 'tekst_6', 'tekst_7', 'tekst_8', 'tekst_9', 'tekst_10',
+  'Extern Beschikkingsnr', 'Afdeling id', 'Schade oorzaak id', 'Schade aard', 'Datum schade', 'Plaats Ongeval',
+  'Tijdstip Ongeval', 'Schadeformulier', 'Expert.bedrag casco', 'Kenteken vervangend vervoer',
+]
+
+function ayvensResults(...lines) {
+  const base = { Debiteurnummer: 1919000000, Klant: 20058230, 'Extern factuurnummer': 14619597, 'Datum factuur': 46361 }
+  const rows = [AYVENS_HEADERS, ...lines.map((line) => AYVENS_HEADERS.map((header) => (line === null ? '' : { ...base, ...line }[header] ?? '')))]
+  return mapAyvensRows(parseAyvensWorksheetRows(rows))
+}
+
+test('maps Ayvens lines, drops total rows and builds the damage comment', () => {
+  const totalsRow = AYVENS_HEADERS.map((header) => ({ 'Bedrag exclusief btw': 100, 'Bedrag btw': 21, 'Bedrag inclusief btw': 121 })[header] ?? '')
+  const rows = [AYVENS_HEADERS, AYVENS_HEADERS.map((header) => ({
+    Debiteurnummer: 1919000000, Klant: 20058230, 'Extern factuurnummer': 14619597, 'Datum factuur': 46361,
+    'Soort factuuromschrijving': 'Assurantie Eigen risico', Faktuuromschrijving: 'Eigen risico',
+    'Oms BTW-vrije comp': 'Doorber.eigen ris.cc', Kenteken: 'K847DZ', 'Bedrag exclusief btw': 150, 'Bedrag btw': 0,
+    'Bedrag inclusief btw': 150, 'Schade oorzaak id': 'Verlies Partieel', 'Schade aard': 'Audio/Navigatie Dashboard',
+    'Datum schade': 45445, 'Plaats Ongeval': 'Schijndel', 'Tijdstip Ongeval': '1800 uur',
+    Schadeformulier: 'Niet ontvangen', 'Expert.bedrag casco': '0.00',
+  })[header] ?? ''), totalsRow]
+  assert.equal(findAyvensHeaderIndex(rows), 0)
+  const records = parseAyvensWorksheetRows(rows)
+  assert.equal(records.length, 1)
+
+  const [result] = mapAyvensRows(records)
+  assert.deepEqual(result.values.slice(0, 9), [
+    'Ayvens', '20058230', '14619597', 'K847DZ', 'Assurantie Eigen risico', 'Eigen risico',
+    '5-12-2026', '2-6-2024', '2-6-2024',
+  ])
+  assert.equal(result.values[16], 'Assurantie Eigen risico - Eigen risico - Schade oorzaak id: Verlies Partieel - Schade aard: Audio/Navigatie Dashboard - Datum schade: 2-6-2024 - Plaats Ongeval: Schijndel - Tijdstip Ongeval: 1800 uur - Schadeformulier: Niet ontvangen - Expert.bedrag casco: 0.00')
+  // Leeg btw-percentage met btw-bedrag 0 wordt 0%.
+  assert.deepEqual([result.values[13], result.missingVatRate], [0, false])
+  assert.equal(mapAyvensRows(records, { supplierName: 'Ayvens (ex-Leaseplan)' })[0].values[0], 'Ayvens (ex-Leaseplan)')
+})
+
+test('fills Ayvens Produit from text columns, TC costs and Fleetport', () => {
+  const [fine, tc, text, fleetport] = ayvensResults(
+    { 'Soort factuuromschrijving': 'Diverse kosten zonder contract', 'Oms BTW-vrije comp': 'BEKEURINGEN HUUR', 'Begin periode datum': 46326, 'Eind periode datum': 46342 },
+    { 'Soort factuuromschrijving': 'Diverse kosten op contract', tekst_1: 'Aan ons berekende kosten door TC:', tekst_3: '01-11-26          0     1,0  Waskosten             97084380' },
+    { tekst_1: 'Hierbij belasten wij een parkeerboete', tekst_2: 'Gemeente Gent', tekst_3: 'd.d. 04-08-2026 om 16:37', tekst_6: '   ' },
+    { Faktuuromschrijving: 'Inname', tekst_2: 'aangeboden door Fleetport van kenteken R927FS' },
+  )
+  assert.equal(fine.values[5], 'BEKEURINGEN HUUR')
+  assert.equal(fine.values[4], 'Diverse kosten zonder contract')
+  assert.deepEqual([fine.values[7], fine.values[8]], ['31-10-2026', '16-11-2026'])
+  assert.equal(tc.values[5], 'Waskosten')
+  assert.deepEqual([tc.values[7], tc.values[8]], ['1-11-2026', '1-11-2026'])
+  assert.equal(tc.values[16], 'Diverse kosten op contract - Waskosten - Aan ons berekende kosten door TC: 01-11-26 0 1,0 Waskosten 97084380')
+  assert.equal(text.values[5], 'Hierbij belasten wij een parkeerboete')
+  assert.equal(text.values[7], '4-8-2026')
+  assert.equal(text.values[16], 'Hierbij belasten wij een parkeerboete - Hierbij belasten wij een parkeerboete Gemeente Gent d.d. 04-08-2026 om 16:37')
+  assert.equal(fleetport.values[5], 'Poolkosten')
+})
+
+test('derives Ayvens periods from text dates, month names and the invoice date', () => {
+  const results = ayvensResults(
+    { 'Eind periode datum': 46342 },
+    { tekst_3: 'Blankenburgverbinding in de maand December.', 'Datum factuur': 46402 },
+    { tekst_3: 'Blankenburgverbinding in de maand September.' },
+    { tekst_3: '03-01-2026 tm 09-01-2026' },
+    { tekst_2: 'dd 14-11-26 welke niet is opgenomen in het leasecontract' },
+    { tekst_5: 'vervangen d.d. 13-05-2026' },
+    { tekst_1: 'Zonder datum' },
+  )
+  assert.deepEqual(results.map((result) => [result.values[7], result.values[8]]), [
+    ['16-11-2026', '16-11-2026'],
+    ['31-12-2026', '31-12-2026'],
+    ['30-9-2026', '30-9-2026'],
+    ['3-1-2026', '3-1-2026'],
+    ['14-11-2026', '14-11-2026'],
+    ['13-5-2026', '13-5-2026'],
+    ['5-12-2026', '5-12-2026'],
+  ])
+})
+
+test('uses the replacement plate for Ayvens and flags multiple or missing plates', () => {
+  const [single, multiple, none] = ayvensResults(
+    { 'Kenteken vervangend vervoer': 'KXJ96Z' },
+    { 'Kenteken vervangend vervoer': 'T012XF-GXK92T-GBD65K-KSP08T' },
+    {},
+  )
+  assert.deepEqual([single.values[3], single.multiplePlates, single.missingPlate], ['KXJ96Z', false, false])
+  assert.deepEqual([multiple.values[3], multiple.multiplePlates], ['T012XF-GXK92T-GBD65K-KSP08T', true])
+  assert.deepEqual([none.values[3], none.missingPlate], ['', true])
+  // Zonder btw-bedrag blijft een leeg percentage leeg en gemarkeerd.
+  assert.deepEqual([none.values[13], none.missingVatRate], ['', true])
 })

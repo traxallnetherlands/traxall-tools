@@ -729,7 +729,178 @@ export function mapEasyrentRows(records) {
   return results
 }
 
+// Ayvens (ook ex-Leaseplan) levert één Excel-export met kolomkoppen (A t/m AR).
+const REQUIRED_AYVENS_HEADERS = ['klant', 'externfactuurnummer', 'datumfactuur', 'soortfactuuromschrijving']
+const AYVENS_TEXT_COLUMNS = ['tekst1', 'tekst2', 'tekst3', 'tekst4', 'tekst5', 'tekst6', 'tekst7', 'tekst8', 'tekst9', 'tekst10']
+const AYVENS_DAMAGE_COLUMNS = [
+  ['schadeoorzaakid', 'Schade oorzaak id'],
+  ['schadeaard', 'Schade aard'],
+  ['datumschade', 'Datum schade'],
+  ['plaatsongeval', 'Plaats Ongeval'],
+  ['tijdstipongeval', 'Tijdstip Ongeval'],
+  ['schadeformulier', 'Schadeformulier'],
+  ['expertbedragcasco', 'Expert.bedrag casco'],
+]
+const AYVENS_TC_TEXT = 'aan ons berekende kosten door tc'
+const DUTCH_MONTH_NAMES = [
+  'januari', 'februari', 'maart', 'april', 'mei', 'juni',
+  'juli', 'augustus', 'september', 'oktober', 'november', 'december',
+]
+
+export function findAyvensHeaderIndex(rows) {
+  return findHeaderIndex(rows, REQUIRED_AYVENS_HEADERS)
+}
+
+export function parseAyvensWorksheetRows(rows, sourceName = 'bestand') {
+  const headerIndex = findAyvensHeaderIndex(rows)
+  if (headerIndex < 0) {
+    throw new Error(
+      `Geen Ayvens-kolomkoppen gevonden in ${sourceName}. Verwacht minimaal Klant, Extern factuurnummer, Datum factuur en Soort factuuromschrijving.`,
+    )
+  }
+  // Regels zonder Debiteurnummer (A) en Klant (B) zijn totaalregels met alleen bedragen.
+  return recordsFromRows(rows, headerIndex)
+    .filter((record) => hasValue(record.debiteurnummer) || hasValue(record.klant))
+}
+
+function collapseSpaces(value) {
+  return textValue(value).replace(/\s+/g, ' ')
+}
+
+// Eerste datum als 15-11-2026, 31-10-26 of 'd.d.  02-08-2026 om 17:17 uur' in een tekst.
+function firstDateInText(value) {
+  const text = textValue(value)
+  const pattern = /(?<!\d)(\d{1,2})-(\d{1,2})-(\d{4}|\d{2})(?!\d)/g
+  for (const match of text.matchAll(pattern)) {
+    let year = Number(match[3])
+    if (match[3].length === 2) year += 2000
+    const parts = validDateParts(year, Number(match[2]), Number(match[1]))
+    if (parts) return parts
+  }
+  return null
+}
+
+// 'Blankenburgverbinding in de maand September.' wordt de laatste dag van die maand: in het
+// jaar van de factuur, of het jaar ervoor als die maand na de factuurmaand ligt.
+function monthEndInText(value, invoiceDate) {
+  if (!invoiceDate) return null
+  const match = textValue(value).toLowerCase().match(/maand\s+([a-z]+)/)
+  const monthIndex = match ? DUTCH_MONTH_NAMES.indexOf(match[1]) : -1
+  if (monthIndex < 0) return null
+  const month = monthIndex + 1
+  const year = month > invoiceDate.month ? invoiceDate.year - 1 : invoiceDate.year
+  return datePartsFromUtc(Date.UTC(year, month, 0))
+}
+
+function ayvensProduct(record, mentionsFleetport) {
+  if (mentionsFleetport) return 'Poolkosten'
+  const description = collapseSpaces(record.faktuuromschrijving ?? record.factuuromschrijving)
+  if (description) return description
+  if (textValue(record.omsbtwvrijecomp).toUpperCase() === 'BEKEURINGEN HUUR') return 'BEKEURINGEN HUUR'
+  if (textValue(record.tekst1).toLowerCase().startsWith(AYVENS_TC_TEXT)) {
+    // De kostensoort staat op een vaste plek: 30 tekens van rechts, maximaal 18 tekens lang
+    // ('Elektra thuisladen' is de langste).
+    const text = String(record.tekst3 ?? '')
+    const cost = text.length >= 30 ? text.slice(text.length - 30, text.length - 12).trim() : ''
+    if (cost) return cost
+  }
+  return collapseSpaces(record.tekst1)
+}
+
+function ayvensPlate(record) {
+  const plate = textValue(record.kenteken)
+  if (plate) return { plate, multiple: false }
+  // Zonder kenteken het kenteken van het vervangend vervoer; dat veld kan er meerdere
+  // bevatten (bijv. T012XF-GXK92T-GBD65K), die moeten dan gecontroleerd worden.
+  const replacement = textValue(record.kentekenvervangendvervoer)
+  const parts = replacement.split(/[-,;/\s]+/).filter(Boolean)
+  return { plate: replacement, multiple: parts.length > 1 && parts.every((part) => part.length >= 5) }
+}
+
+function ayvensPeriod(record, invoiceDate) {
+  const start = parseDateParts(record.beginperiodedatum)
+  const end = parseDateParts(record.eindperiodedatum)
+  if (start || end) return { start: start ?? end, end: end ?? start }
+
+  const eventDate = parseDateParts(record.datumschade)
+    ?? firstDateInText(record.tekst3)
+    ?? monthEndInText(record.tekst3, invoiceDate)
+    ?? firstDateInText(record.tekst2)
+    ?? firstDateInText(record.tekst5)
+    ?? invoiceDate
+  return { start: eventDate, end: eventDate }
+}
+
+function ayvensComment(record, product) {
+  const description = collapseSpaces(record.faktuuromschrijving ?? record.factuuromschrijving) || product
+  const head = combinedText([collapseSpaces(record.soortfactuuromschrijving), description])
+  const texts = [...AYVENS_TEXT_COLUMNS, 'externbeschikkingsnr'].map((key) => collapseSpaces(record[key])).filter(Boolean).join(' ')
+  let damage = ''
+  if (hasValue(record.schadeoorzaakid)) {
+    damage = AYVENS_DAMAGE_COLUMNS
+      .map(([key, label]) => {
+        const value = key === 'datumschade' ? formatShortDate(record[key]) || collapseSpaces(record[key]) : collapseSpaces(record[key])
+        return value ? `${label}: ${value}` : ''
+      })
+      .filter(Boolean)
+      .join(' - ')
+  }
+  return combinedText([head, texts, damage])
+}
+
+export function mapAyvensRows(records, { supplierName = 'Ayvens' } = {}) {
+  return records.map((record) => {
+    const invoiceDateRaw = record.datumfactuur ?? ''
+    const invoiceDateParts = parseDateParts(invoiceDateRaw)
+    const mentionsFleetport = AYVENS_TEXT_COLUMNS.some((key) => /fleetport/i.test(textValue(record[key])))
+    const product = ayvensProduct(record, mentionsFleetport)
+    const { plate, multiple } = ayvensPlate(record)
+    const period = ayvensPeriod(record, invoiceDateParts)
+    const amount = parseNumber(record.bedragexclusiefbtw)
+    const vatAmount = parseNumber(record.bedragbtw)
+    // Een leeg btw-percentage met een btw-bedrag van 0 betekent 0% btw.
+    const vatRate = parseNumber(record.percentagebtw) ?? (vatAmount === 0 ? 0 : null)
+    const total = parseNumber(record.bedraginclusiefbtw)
+
+    return {
+      values: [
+        supplierName,
+        textValue(record.klant),
+        textValue(record.externfactuurnummer),
+        plate,
+        // Type coût is altijd alleen kolom J; BEKEURINGEN HUUR (kolom L) komt in Produit.
+        collapseSpaces(record.soortfactuuromschrijving),
+        product,
+        formatDateParts(invoiceDateParts),
+        formatDateParts(period.start),
+        formatDateParts(period.end),
+        '',
+        '',
+        '',
+        amount ?? '',
+        vatRate ?? '',
+        vatAmount ?? '',
+        total ?? '',
+        ayvensComment(record, product),
+      ],
+      missingPlate: !plate,
+      multiplePlates: multiple,
+      missingAmount: amount === null,
+      missingVatRate: vatRate === null,
+      invalidDateCount: (hasValue(invoiceDateRaw) && !invoiceDateParts ? 1 : 0) + (period.start ? 0 : 1),
+    }
+  })
+}
+
 export const SUPPLIER_PROCESSORS = {
+  'ayvens-leaseplan': {
+    name: 'Ayvens / Leaseplan',
+    rawValues: true,
+    findHeaderIndex: findAyvensHeaderIndex,
+    parseRows: parseAyvensWorksheetRows,
+    mapRows: mapAyvensRows,
+    missingSheetMessage: (fileName) => `Geen werkblad met de Ayvens-kolommen Klant, Extern factuurnummer, Datum factuur en Soort factuuromschrijving gevonden in ${fileName}.`,
+  },
   easyrent: {
     name: 'Easyrent',
     rawValues: true,
