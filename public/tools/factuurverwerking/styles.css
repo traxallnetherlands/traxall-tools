@@ -173,6 +173,15 @@ h2 {
   object-fit: contain;
 }
 
+/* Compacte logo's (bijv. AA Lease) mogen hoger worden, zodat ze even groot ogen als de brede logo's. */
+.supplier-logo-box.large {
+  height: 100px;
+}
+
+.supplier-logo-box.large img {
+  max-height: 100px;
+}
+
 .workflow-screen {
   display: grid;
   gap: 14px;

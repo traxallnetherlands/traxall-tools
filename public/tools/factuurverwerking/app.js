@@ -90,6 +90,8 @@ const uploadModes = [
     id: 'aa-lease',
     name: 'AA Lease',
     logo: logoParams.get('aalease'),
+    // Compact logo (beeldmerk + kleine tekst): mag hoger worden dan de brede logo's.
+    largeLogo: true,
     implemented: true,
     variant: 1,
     fields: [{ id: 'factuurregels', label: 'Factuurregels', multiple: true }],
@@ -206,6 +208,7 @@ function createSupplierOption(supplier) {
 
   const logoBox = document.createElement('span')
   logoBox.className = 'supplier-logo-box'
+  logoBox.classList.toggle('large', Boolean(supplier.largeLogo))
   if (supplier.variants && !supplier.logo) {
     logoBox.classList.add('stacked')
     logoBox.append(...supplier.variants.map((variant) => createLogo(variant.name, variant.logo)))
