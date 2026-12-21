@@ -86,6 +86,14 @@ const uploadModes = [
     variant: 1,
     fields: [{ id: 'factuurregels', label: 'Factuurregels', multiple: true }],
   },
+  {
+    id: 'aa-lease',
+    name: 'AA Lease',
+    logo: logoParams.get('aalease'),
+    implemented: true,
+    variant: 1,
+    fields: [{ id: 'factuurregels', label: 'Factuurregels', multiple: true }],
+  },
 ]
 
 const selectionScreen = document.getElementById('selection-screen')

@@ -20,6 +20,7 @@ import ayvensLogo from './assets/Logo-Ayvens.png'
 import leaseplanLogo from './assets/Logo-Leaseplan.png'
 import mhcLogo from './assets/Logo-MHC.png'
 import vwpfsLogo from './assets/Logo-VWPFS.png'
+import aaLeaseLogo from './assets/Logo-AA-Lease.png'
 import traxitLogo from './assets/logo-trax-it.png'
 import easyrentLogo from './assets/Logo-Easyrent.png'
 import wagenplanLogo from './assets/Logo-Wagenplan.png'
@@ -544,6 +545,7 @@ function App() {
   }
 
   const invoiceProcessingLogos = new URLSearchParams({
+    aalease: aaLeaseLogo,
     arval: arvalLogo,
     alphabet: alphabetLogo,
     athlon: athlonLogo,

@@ -29,6 +29,9 @@ import {
   parseEasyrentWorksheetRows,
   mapAlphabetRows,
   mapVwpfsRows,
+  mapAaLeaseRows,
+  parseAaLeasePeriodDate,
+  parseAaLeaseWorksheetRows,
   parseVwpfsWorksheetRows,
   vwpfsOtherProduct,
   vwpfsPlateFromText,
@@ -757,4 +760,51 @@ test('assigns VWPFS lines without a readable description by their fixed toll amo
     ['X123AB', 'Tolkosten', false],
     ['X123AB', 'Doorbelasting overige', true],
   ])
+})
+
+const AA_LEASE_HEADERS = [
+  'Soort factuur', 'Debiteur', 'Contract', 'Kenteken', 'Factuurnummer', 'Factuur maand', 'Factuur jaar',
+  'Factuur datum', 'Vanaf datum', 'T/m datum', 'Factuurbedrag', 'Factuur- omschrijving-1', 'Factuur- omschrijving-2',
+  'Voorschot', 'BTW% van de regel', 'Regelbedrag', 'BTW-bedrag', 'Basis BTW-0 in regel',
+]
+
+test('splits AA Lease month lines into lease and fuel advance and reads loose lines', () => {
+  // 46342 = 16-11-2026
+  const line = (kind, month, from, until, amount, text1, text2, advance, vatRate, lineAmount, vat) => [
+    kind, '3000001', '600001', 'AB123C', 10000001, month, '26', 46342, from, until, amount, text1, text2,
+    advance, vatRate, lineAmount, vat, vatRate ? 0 : lineAmount,
+  ]
+  const rows = mapAaLeaseRows(parseAaLeaseWorksheetRows([AA_LEASE_HEADERS,
+    line('MAAND', '12', '11226', '311226', 1633.39, '', '', 637.21, 21, 2270.6, 476.83),
+    line('MAAND', '11', '101126', '301126', -679.18, '', '', 0, 21, -679.18, -142.63),
+    line('VOORSCHOT', '10', '11026', '311026', 0, 'Brandstofvoorschot 01-10-2026 / 31-10-2026', '', 325.99, 21, 325.99, 68.46),
+    line('LOS', '11', '', '', 1.57, 'Tol', 'A24/Blankenburgverbinding 4/10/2026 14:22', 0, 0, 1.57, 0),
+    line('LOS', '09', '', '', 874.53, 'Brandstofafrekening t/m 20260930', '', 0, 0, 874.53, 0),
+    line('LOS', '11', '', '', 318, 'Eigen Risico', 'd.d. 06-11-2026, Bumper achter', 0, 0, 318, 0),
+    line('LOS', '11', '', '', 74.76, 'ROB', 'Poolbeheer', 0, 21, 74.76, 15.7),
+    line('LOS', '09', '', '', -1211.05, 'Herrekening contract', '', 0, 21, -1211.05, -254.32),
+    line('LOS', '11', '', '', 350, 'Manco bij inname', 'Reservesleutel', 0, 21, 350, 73.5),
+    line('LOS', '11', '', '', 10, 'Iets nieuws', '', 0, 21, 10, 2.1),
+  ], 'aa.xls'))
+
+  assert.deepEqual(rows.map((row) => [row.values[4], row.values[5], row.values[7], row.values[8], row.values[12], row.values[14], row.values[15]]), [
+    ['Leasetarief', 'Leasetarief', '1-12-2026', '31-12-2026', 1633.39, 343.01, 1976.4],
+    ['Brandstofvoorschot', 'Brandstofvoorschot', '1-12-2026', '31-12-2026', 637.21, 133.82, 771.03],
+    ['Leasetarief', 'Leasetarief', '10-11-2026', '30-11-2026', -679.18, -142.63, -821.81],
+    ['Brandstofvoorschot', 'Brandstofvoorschot', '1-10-2026', '31-10-2026', 325.99, 68.46, 394.45],
+    ['Tol', 'Tolkosten', '4-10-2026', '4-10-2026', 1.57, 0, 1.57],
+    ['Brandstofafrekening', 'Brandstofafrekening', '1-9-2026', '30-9-2026', 874.53, 0, 874.53],
+    ['Eigen Risico', 'Eigen risico', '6-11-2026', '6-11-2026', 318, 0, 318],
+    ['ROB', 'Poolkosten', '1-11-2026', '30-11-2026', 74.76, 15.7, 90.46],
+    ['Herrekening contract', 'Herrekening contract', '1-9-2026', '30-9-2026', -1211.05, -254.32, -1465.37],
+    ['Manco bij inname', 'Sleutels', '1-11-2026', '30-11-2026', 350, 73.5, 423.5],
+    ['Iets nieuws', 'Iets nieuws', '1-11-2026', '30-11-2026', 10, 2.1, 12.1],
+  ])
+  assert.deepEqual(rows[0].values.slice(0, 4), ['AA Lease', '3000001', '10000001', 'AB123C'])
+  assert.equal(rows[0].values[6], '16-11-2026')
+  assert.equal(rows[4].values[16], 'Tol - Tolkosten - A24/Blankenburgverbinding 4/10/2026 14:22')
+  assert.equal(rows.at(-1).needsCheck, true)
+  assert.deepEqual(rows.notices, ['Kostensoort niet herkend bij 1 regel(s); Produit is daar gelijk aan Type coût (gemarkeerd).'])
+  assert.deepEqual(parseAaLeasePeriodDate('11226'), { year: 2026, month: 12, day: 1 })
+  assert.deepEqual(parseAaLeasePeriodDate('301126'), { year: 2026, month: 11, day: 30 })
 })

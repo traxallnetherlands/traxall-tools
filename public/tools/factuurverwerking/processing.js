@@ -1410,7 +1410,163 @@ export function mapVwpfsRows(records) {
   return results
 }
 
+// --- AA Lease: maandelijkse Excel-export (werkblad 'Elektr.fact.') met één regel per factuurregel ---
+const REQUIRED_AA_LEASE_HEADERS = ['soortfactuur', 'debiteur', 'kenteken', 'factuurnummer', 'factuuromschrijving1']
+
+export function findAaLeaseHeaderIndex(rows) {
+  return findHeaderIndex(rows, REQUIRED_AA_LEASE_HEADERS)
+}
+
+export function parseAaLeaseWorksheetRows(rows, sourceName = 'bestand') {
+  const headerIndex = findAaLeaseHeaderIndex(rows)
+  if (headerIndex < 0) {
+    throw new Error(
+      `Geen AA Lease-kolomkoppen gevonden in ${sourceName}. Verwacht minimaal Soort factuur, Debiteur, Kenteken, Factuurnummer en Factuur- omschrijving-1.`,
+    )
+  }
+  return recordsFromRows(rows, headerIndex).filter((record) => hasValue(record.factuurnummer))
+}
+
+// Vanaf/T/m datum staan als DMMJJ of DDMMJJ zonder voorloopnul (11226 = 1-12-2026).
+export function parseAaLeasePeriodDate(value) {
+  const digits = textValue(value).replace(/\.0+$/, '')
+  if (!/^\d{5,6}$/.test(digits)) return parseDateParts(value)
+  const padded = digits.padStart(6, '0')
+  return validDateParts(2000 + Number(padded.slice(4)), Number(padded.slice(2, 4)), Number(padded.slice(0, 2)))
+}
+
+function aaLeaseMonthPeriod(monthValue, yearValue) {
+  const month = parseNumber(monthValue)
+  let year = parseNumber(yearValue)
+  if (!month || year === null) return null
+  if (year < 100) year += 2000
+  const start = validDateParts(year, month, 1)
+  return start ? { start, end: datePartsFromUtc(Date.UTC(year, month, 0)) } : null
+}
+
+// Datum uit de omschrijving: 'd.d. 06-11-2026', de tolpassage 'A24/Blankenburgverbinding 4/10/2026 14:22'
+// of 'Brandstofafrekening t/m 20260630' (dan de maand tot en met die datum).
+function aaLeaseTextPeriod(text) {
+  const single = text.match(/\b(\d{1,2}[-/]\d{1,2}[-/]\d{4})\b/)
+  const date = single ? parseDateParts(single[1]) : null
+  if (date) return { start: date, end: date }
+  const until = text.match(/t\/m\s+(\d{4})(\d{2})(\d{2})\b/)
+  const end = until ? validDateParts(Number(until[1]), Number(until[2]), Number(until[3])) : null
+  return end ? { start: validDateParts(end.year, end.month, 1), end } : null
+}
+
+// Produit per soort kosten (Factuur- omschrijving-1), met waar nodig omschrijving-2.
+const AA_LEASE_PRODUCT_RULES = [
+  [/^tol\b/, 'Tolkosten'],
+  [/^brandstofafrekening/, 'Brandstofafrekening'],
+  [/^eigen risico/, 'Eigen risico'],
+  [/^vervangend vervoer/, 'Vervangend vervoer'],
+  [/^transport/, 'Transportkosten'],
+  [/^herrekening contract/, 'Herrekening contract'],
+  [/^manco bij inname.*sleutel/, 'Sleutels'],
+  [/^manco bij inname/, 'Manco bij inname'],
+  [/^rob\b.*(poolbeheer|fleetport)/, 'Poolkosten'],
+  [/^rob\b.*\bband(en)?\b/, 'Bandenschade'],
+  [/^rob\b.*(\bruit|\bglas\b)/, 'Ruitschade'],
+  [/^rob\b/, 'Schade'],
+]
+
+function aaLeaseRow(record, { type, product, start, end, net, vatRate, vatAmount, detail, needsCheck = false }) {
+  return {
+    values: [
+      'AA Lease',
+      textValue(record.debiteur),
+      textValue(record.factuurnummer),
+      textValue(record.kenteken).replace(/-/g, '').toUpperCase(),
+      type,
+      product,
+      formatShortDate(record.factuurdatum),
+      formatDateParts(start),
+      formatDateParts(end),
+      '',
+      '',
+      '',
+      net,
+      vatRate,
+      vatAmount,
+      roundMoney(net + vatAmount),
+      combinedText([...new Set([type, product, detail].filter(Boolean))]),
+    ],
+    missingPlate: !textValue(record.kenteken),
+    missingAmount: false,
+    missingVatRate: false,
+    needsCheck,
+  }
+}
+
+export function mapAaLeaseRows(records) {
+  let unrecognized = 0
+  const results = []
+  records.forEach((record) => {
+    const kind = textValue(record.soortfactuur).toUpperCase()
+    const description = collapseSpaces(textValue(record.factuuromschrijving1))
+    const detail = collapseSpaces(textValue(record.factuuromschrijving2).replace(/^0$/, ''))
+    const vatRate = parseNumber(record.btwpctvanderegel) ?? 0
+    const lineAmount = roundMoney(parseNumber(record.regelbedrag) ?? 0)
+    const vatTotal = parseNumber(record.btwbedrag)
+    const lineVat = vatTotal === null ? roundMoney(lineAmount * vatRate / 100) : roundMoney(vatTotal)
+    const invoiceDate = parseDateParts(record.factuurdatum)
+    const monthPeriod = aaLeaseMonthPeriod(record.factuurmaand, record.factuurjaar)
+    const periodStart = parseAaLeasePeriodDate(record.vanafdatum)
+    const periodEnd = parseAaLeasePeriodDate(record.tmdatum)
+
+    if (kind === 'MAAND' || kind === 'VOORSCHOT') {
+      // Een maandregel bevat het leasetarief (Factuurbedrag) en het brandstofvoorschot
+      // (Regelbedrag - Factuurbedrag): elk een eigen Generique-regel. De BTW van het
+      // voorschot is het restant, zodat beide samen het BTW-bedrag van de regel geven.
+      const start = periodStart ?? monthPeriod?.start ?? invoiceDate
+      const end = periodEnd ?? monthPeriod?.end ?? start
+      const lease = roundMoney(parseNumber(record.factuurbedrag) ?? 0)
+      const advance = roundMoney(lineAmount - lease)
+      const leaseVat = roundMoney(lease * vatRate / 100)
+      const parts = []
+      if (lease !== 0 || advance === 0) parts.push({ type: 'Leasetarief', net: lease, vatAmount: advance === 0 ? lineVat : leaseVat })
+      if (advance !== 0) parts.push({ type: 'Brandstofvoorschot', net: advance, vatAmount: lease === 0 ? lineVat : roundMoney(lineVat - leaseVat) })
+      parts.forEach((part) => results.push(aaLeaseRow(record, {
+        ...part, product: part.type, start, end, vatRate, detail: description,
+      })))
+      return
+    }
+
+    // Losse regels: Type coût is omschrijving-1 zonder wisselende datum ('Brandstofafrekening t/m 20260630').
+    const type = description.replace(/\s+t\/m\s+\d{8}$/i, '') || 'Losse factuur'
+    const ruleText = `${description} ${detail}`.toLowerCase()
+    const product = AA_LEASE_PRODUCT_RULES.find(([pattern]) => pattern.test(ruleText))?.[1]
+    if (!product) unrecognized += 1
+    const period = aaLeaseTextPeriod(`${detail} ${description}`) ?? monthPeriod
+    results.push(aaLeaseRow(record, {
+      type,
+      product: product ?? type,
+      start: period?.start ?? invoiceDate,
+      end: period?.end ?? invoiceDate,
+      net: lineAmount,
+      vatRate,
+      vatAmount: lineVat,
+      detail: detail || (description !== type ? description : ''),
+      needsCheck: !product,
+    }))
+  })
+  if (unrecognized) {
+    results.notices = [`Kostensoort niet herkend bij ${unrecognized} regel(s); Produit is daar gelijk aan Type coût (gemarkeerd).`]
+  }
+  return results
+}
+
 export const SUPPLIER_PROCESSORS = {
+  'aa-lease': {
+    name: 'AA Lease',
+    // Ruwe celwaarden: datums blijven Excel-serienummers en Vanaf/T/m blijven tekst (DMMJJ).
+    rawValues: true,
+    findHeaderIndex: findAaLeaseHeaderIndex,
+    parseRows: parseAaLeaseWorksheetRows,
+    mapRows: mapAaLeaseRows,
+    missingSheetMessage: (fileName) => `Geen werkblad met de AA Lease-kolommen Soort factuur, Debiteur, Kenteken, Factuurnummer en Factuur- omschrijving-1 gevonden in ${fileName}.`,
+  },
   vwpfs: {
     name: 'VWPFS',
     // Ruwe celwaarden: datums blijven Excel-serienummers, zodat dd-mm/mm-dd nooit verwisseld wordt.
