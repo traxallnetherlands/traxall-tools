@@ -1192,7 +1192,234 @@ export function mapMhcRows(records, { supplierName = 'MHC' } = {}) {
   return results
 }
 
+// --- VWPFS (Volkswagen Pon Financial Services): Excel-export met één regel per factuurregel ---
+const REQUIRED_VWPFS_HEADERS = [
+  'factuurnummer',
+  'factuurregelbeschrijving',
+  'factuurregelbeschrijvingaanvulling',
+  'kenteken',
+]
+
+export function findVwpfsHeaderIndex(rows) {
+  return findHeaderIndex(rows, REQUIRED_VWPFS_HEADERS)
+}
+
+export function parseVwpfsWorksheetRows(rows, sourceName = 'bestand') {
+  const headerIndex = findVwpfsHeaderIndex(rows)
+  if (headerIndex < 0) {
+    throw new Error(
+      `Geen VWPFS-kolomkoppen gevonden in ${sourceName}. Verwacht minimaal Factuurnummer, Factuurregel Beschrijving, Factuurregel Beschrijving Aanvulling en Kenteken.`,
+    )
+  }
+  return recordsFromRows(rows, headerIndex).filter((record) => hasValue(record.factuurnummer))
+}
+
+// VWPFS vult lege velden met '-'.
+function vwpfsText(value) {
+  const text = collapseSpaces(textValue(value))
+  return text === '-' ? '' : text
+}
+
+// Nederlandse kentekens bestaan uit 6 tekens in een van de vaste sidecodes.
+const VWPFS_PLATE_SHAPES = new Set([
+  'AA9999', '9999AA', '99AA99', 'AA99AA', 'AAAA99', '99AAAA', '99AAA9',
+  '9AAA99', 'AA999A', 'A999AA', 'AAA99A', 'A99AAA', '9AA999', '999AA9',
+])
+
+function vwpfsPlateToken(token) {
+  const text = textValue(token)
+  if (!/^[A-Z0-9]{6}$/.test(text) && !/^[A-Z0-9]{1,3}-[A-Z0-9]{1,4}-[A-Z0-9]{1,3}$/.test(text)) return ''
+  const plate = text.replace(/-/g, '')
+  const shape = plate.replace(/[A-Z]/g, 'A').replace(/\d/g, '9')
+  return plate.length === 6 && VWPFS_PLATE_SHAPES.has(shape) ? plate : ''
+}
+
+// Haalt het kenteken uit de omschrijving als de kolom Kenteken '-' bevat. Eerst op vaste
+// plekken ('Kenteken V-12-ABC', 'ER700001,X123AB'), daarna het eerste los kenteken in de tekst.
+export function vwpfsPlateFromText(value) {
+  const text = vwpfsText(value)
+  const labeled = text.match(/\bKenteken:?\s+([A-Z0-9-]+)/i)?.[1]
+  const fineReference = text.match(/\bER\d+\s*,\s*([A-Z0-9-]+)/)?.[1]
+  for (const candidate of [labeled, fineReference]) {
+    if (candidate && vwpfsPlateToken(candidate)) return vwpfsPlateToken(candidate)
+  }
+  for (const token of text.split(/[\s,;:()]+/)) {
+    const plate = vwpfsPlateToken(token)
+    if (plate) return plate
+  }
+  return ''
+}
+
+// Datums in de omschrijving: 'periode 01/09/2025 t/m 30/09/2025', of één datum na 'd.d.',
+// 'aanvraagdatum' of 'DatumTijd:'. Eén datum wordt zowel début als fin.
+export function vwpfsTextPeriod(value) {
+  const text = vwpfsText(value)
+  const period = text.match(/periode\s+(\d{1,2}\/\d{1,2}\/\d{2,4})\s+t\/m\s+(\d{1,2}\/\d{1,2}\/\d{2,4})/i)
+  if (period) {
+    const start = parseDateParts(period[1])
+    const end = parseDateParts(period[2])
+    if (start && end) return { start, end }
+  }
+  const single = text.match(/(?:\bd\.\s?d\.?|\baanvraagdatum|\bdatumtijd:)\s*(\d{1,2}[-/]\d{1,2}[-/]\d{2,4})/i)
+  const date = single ? parseDateParts(single[1]) : null
+  return date ? { start: date, end: date } : null
+}
+
+// Kostensoort uit de omschrijving van 'Doorbelasting overige' en verwante regels. Nummers,
+// datums en namen doen niet mee; de volgorde telt: de eerste regel die past bepaalt de Produit.
+const VWPFS_PRODUCT_RULES = [
+  [/reeds eerder gefactureerd/, 'Doorbelasting overige'],
+  [/eigen risico/, 'Eigen risico'],
+  [/bekeuring|beschikking|parkeerboete|buitenlandboete|harder rijden|km per uur|parkeerbelasting|naheffing/, 'Boete'],
+  [/\badm\.?\s*kstn\b/, 'Administratiekosten boete'],
+  [/administratiekosten|adminkosten/, 'Administratiekosten tol'],
+  // 'Tol' alleen gevolgd door een datum, '(' of niets, zodat een achternaam als Tol niet meetelt.
+  [/tolkosten|tolpassage|tolbetaling|\btol a24\b|blankenburg|\btol\s*(\d|\(|$)/, 'Tolkosten'],
+  [/kentekenbewijs|buitenlandverklaring/, 'Documentkosten'],
+  [/ozon|rooklucht|dierenlucht|reiniging/, 'Reinigingskosten'],
+  [/faaltransport/, 'Transportkosten'],
+  [/niet reparabele ban(d|\b)/, 'Bandenschade'],
+  [/vsb\/win|vierseizoenen|winterband|zomerband/, 'Banden contractueel'],
+  [/laadpaal|laadkabel|\blader\b|awesems|\bes sim\b|backoffice|display/, 'Laadpaalkosten'],
+  [/brandstof|diesel|benzine|loodvrij|\bkwh\b|laden\b|aftanken|laadkosten/, 'Brandstofafrekening'],
+  [/\bvva\b|vervangend vervoer|onderhoud\s*(\/|en\s+)?\s*repar/, 'Vervangend vervoer'],
+  [/extra (kilomete?rs|km)|bedrag extra kilom/, 'Kilometerafrekening huur'],
+  [/trekhaak|\bhuur\b/, 'Huurkosten'],
+  [/bezorgkosten/, 'Bezorgkosten'],
+  [/ophaalkosten/, 'Ophaalkosten'],
+  [/sleutel/, 'Sleutels'],
+  [/poolbeheer|stalling/, 'Poolkosten'],
+  [/voorrijkosten/, 'Voorrijkosten reparatie'],
+]
+
+export function vwpfsOtherProduct(value) {
+  let text = vwpfsText(value)
+  // Bij orderregels staat de kostensoort tussen 'Bestuurder <naam>' en '- VOORLOOP'.
+  const order = text.match(/\bBestuurder\s+(.*?)\s+-\s+VOORLOOP/i)
+  if (order) text = order[1]
+  const normalized = text.toLowerCase()
+  return VWPFS_PRODUCT_RULES.find(([pattern]) => pattern.test(normalized))?.[1] ?? null
+}
+
+const VWPFS_DAMAGE_RULES = [
+  [/laadpaal/, 'Laadpaalkosten'],
+  [/\bband(en)?\b|reparabele band/, 'Bandenschade'],
+  [/\bruit|\bglas\b/, 'Ruitschade'],
+  [/onderhoud/, 'Onderhoud doorbelast'],
+]
+
+function vwpfsProduct(type, supplement, record) {
+  const text = supplement.toLowerCase()
+  switch (type.toLowerCase()) {
+    case 'doorbelasting aanvullende diensten':
+    case 'doorbelasting overige': {
+      const product = vwpfsOtherProduct(supplement)
+      if (product) return { product }
+      // Regels zonder herkenbare omschrijving (leeg, of alleen naam en datum) met de vaste
+      // tolbedragen: € 0,50 of € 1,25 met BTW is administratiekosten tol, tot € 2 zonder BTW de tolpassage.
+      const net = parseNumber(record.factuurregelbedragexclbtw)
+      const vatRate = parseNumber(record.factuurregelbtwpercentage)
+      if (vatRate && (net === 0.5 || net === 1.25)) return { product: 'Administratiekosten tol' }
+      if (vatRate === 0 && net > 0 && net <= 2) return { product: 'Tolkosten' }
+      return { product: type, needsCheck: true }
+    }
+    case 'doorbelasting brandstof':
+      return /laadkosten voor het laden bij een tesla supercharger/.test(text)
+        ? { product: 'Brandstofafrekening' }
+        : { product: supplement || type }
+    case 'doorbelasting pv':
+      // BTW 0% is de boete zelf; de administratiekosten worden met BTW gefactureerd.
+      return { product: parseNumber(record.factuurregelbtwpercentage) ? 'Administratiekosten boete' : 'Boete' }
+    case 'doorbelasting rob':
+    case 'doorbelasting schade':
+      return { product: VWPFS_DAMAGE_RULES.find(([pattern]) => pattern.test(text))?.[1] ?? 'Schade' }
+    case 'doorbelasting vervangend vervoer':
+      return { product: /brandstof/.test(text) ? 'Brandstofafrekening' : 'Vervangend vervoer' }
+    default:
+      return { product: supplement || type }
+  }
+}
+
+export function mapVwpfsRows(records) {
+  let unrecognized = 0
+  let platesFromText = 0
+  const results = records.map((record) => {
+    const type = vwpfsText(record.factuurregelbeschrijving)
+    const supplement = vwpfsText(record.factuurregelbeschrijvingaanvulling)
+    const { product, needsCheck = false } = vwpfsProduct(type, supplement, record)
+    if (needsCheck) unrecognized += 1
+
+    let plate = vwpfsText(record.kenteken).replace(/-/g, '').toUpperCase()
+    if (!plate) {
+      plate = vwpfsPlateFromText(supplement)
+      if (plate) platesFromText += 1
+    }
+
+    const invoiceDate = formatShortDate(record.factuurdatum)
+    const lineStart = parseDateParts(record.factuurregelbegindatum)
+    const lineEnd = parseDateParts(record.factuurregeleinddatum)
+    // PV: de begindatum is de datum van de overtreding. Anders gaan datums in de tekst voor.
+    const textPeriod = type.toLowerCase() === 'doorbelasting pv' ? null : vwpfsTextPeriod(supplement)
+    const isFine = type.toLowerCase() === 'doorbelasting pv'
+    const start = formatDateParts(textPeriod?.start ?? lineStart) || invoiceDate
+    const end = formatDateParts(textPeriod?.end ?? (isFine ? lineStart : lineEnd)) || start
+
+    const net = parseNumber(record.factuurregelbedragexclbtw)
+    const vatRate = parseNumber(record.factuurregelbtwpercentage)
+    const vatRaw = parseNumber(record.factuurregelbtwbedrag)
+    const vatAmount = vatRaw !== null
+      ? roundMoney(vatRaw)
+      : (net === null || vatRate === null ? '' : roundMoney(net * vatRate / 100))
+    const totalRaw = parseNumber(record.factuurregelbedraginclbtw)
+    const total = totalRaw !== null
+      ? roundMoney(totalRaw)
+      : (net === null || vatAmount === '' ? '' : roundMoney(net + vatAmount))
+
+    return {
+      values: [
+        'VWPFS',
+        textValue(record.klantnummer),
+        textValue(record.factuurnummer),
+        plate,
+        type,
+        product,
+        invoiceDate,
+        start,
+        end,
+        '',
+        '',
+        '',
+        net === null ? '' : roundMoney(net),
+        vatRate ?? '',
+        vatAmount,
+        total,
+        // Met een aanvulling: 'Type coût - Produit - aanvulling'; zonder ('-') alleen de beschrijving.
+        supplement ? combinedText([type, product, supplement]) : type,
+      ],
+      missingPlate: !plate,
+      missingAmount: net === null,
+      missingVatRate: vatRate === null,
+      needsCheck,
+    }
+  })
+
+  const notices = []
+  if (platesFromText) notices.push(`Kenteken uit de omschrijving gehaald bij ${platesFromText} regel(s).`)
+  if (unrecognized) notices.push(`Kostensoort niet herkend bij ${unrecognized} regel(s); Produit is daar gelijk aan Type coût (gemarkeerd).`)
+  if (notices.length) results.notices = notices
+  return results
+}
+
 export const SUPPLIER_PROCESSORS = {
+  vwpfs: {
+    name: 'VWPFS',
+    // Ruwe celwaarden: datums blijven Excel-serienummers, zodat dd-mm/mm-dd nooit verwisseld wordt.
+    rawValues: true,
+    findHeaderIndex: findVwpfsHeaderIndex,
+    parseRows: parseVwpfsWorksheetRows,
+    mapRows: mapVwpfsRows,
+    missingSheetMessage: (fileName) => `Geen werkblad met de VWPFS-kolommen Factuurnummer, Factuurregel Beschrijving, Factuurregel Beschrijving Aanvulling en Kenteken gevonden in ${fileName}.`,
+  },
   mhc: {
     name: 'MHC',
     rawValues: true,

@@ -19,6 +19,7 @@ import athlonLogo from './assets/Logo-Athlon.png'
 import ayvensLogo from './assets/Logo-Ayvens.png'
 import leaseplanLogo from './assets/Logo-Leaseplan.png'
 import mhcLogo from './assets/Logo-MHC.png'
+import vwpfsLogo from './assets/Logo-VWPFS.png'
 import traxitLogo from './assets/logo-trax-it.png'
 import easyrentLogo from './assets/Logo-Easyrent.png'
 import wagenplanLogo from './assets/Logo-Wagenplan.png'
@@ -551,6 +552,7 @@ function App() {
     leaseplan: leaseplanLogo,
     mhc: mhcLogo,
     traxit: traxitLogo,
+    vwpfs: vwpfsLogo,
     wagenplan: wagenplanLogo,
   })
   const frameSrc = activeTool.id === 'factuurverwerking'

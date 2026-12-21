@@ -78,6 +78,14 @@ const uploadModes = [
       { id: 'pdfs', label: 'PDF-facturen', multiple: true, kind: 'pdf' },
     ],
   },
+  {
+    id: 'vwpfs',
+    name: 'VWPFS',
+    logo: logoParams.get('vwpfs'),
+    implemented: true,
+    variant: 1,
+    fields: [{ id: 'factuurregels', label: 'Factuurregels', multiple: true }],
+  },
 ]
 
 const selectionScreen = document.getElementById('selection-screen')

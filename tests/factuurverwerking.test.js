@@ -28,6 +28,10 @@ import {
   parseAyvensWorksheetRows,
   parseEasyrentWorksheetRows,
   mapAlphabetRows,
+  mapVwpfsRows,
+  parseVwpfsWorksheetRows,
+  vwpfsOtherProduct,
+  vwpfsPlateFromText,
   mapArvalRows,
   parseAlphabetWorksheetRows,
   parseArvalWorksheetRows,
@@ -647,4 +651,110 @@ test('always leaves Generique columns J, K and L empty', () => {
   assert.equal(csv.split('\r\n')[1], 'A;1;F;AB12CD;T;P;1-1-2026;;;;;;10,00;21;2,10;12,10;x')
   const [merged] = mapGeneriqueRows(parseGeneriqueWorksheetRows([GENERIQUE_HEADERS, ['A', '1', 'F', 'AB12CD', 'T', 'P', '1-1-2026', '', '', '2-1-2026', '74300', '3', '10', '21', '2,1', '12,1', 'x']], 'g.csv'))
   assert.deepEqual(merged.values.slice(9, 12), ['', '', ''])
+})
+
+const VWPFS_HEADERS = [
+  'Klant Nummer', 'Factuurnummer', 'Factuurdatum', 'Factuurregel Bedrag Excl BTW', 'Factuurregel BTW Bedrag',
+  'Factuurregel Bedrag Incl BTW', 'Factuurregel BTW Percentage', 'Factuurregel Beschrijving',
+  'Factuurregel Beschrijving Aanvulling', 'Factuurregel Begindatum', 'Factuurregel Einddatum', 'Kenteken',
+]
+
+test('maps VWPFS invoice lines to Generique with plates and costs from the description', () => {
+  // 46357 = 1-12-2026, 46327 = 1-11-2026, 46356 = 30-11-2026
+  const line = (net, vatRate, type, supplement, plate = 'AB123C', start = 46327, end = 46356) => [
+    '400000001', '26VTA0000001', 46357, net, net * vatRate / 100, net * (1 + vatRate / 100), vatRate,
+    type, supplement, start, end, plate,
+  ]
+  const rows = mapVwpfsRows(parseVwpfsWorksheetRows([VWPFS_HEADERS,
+    line(500, 21, 'Maandtermijn (belastbaar)', '-'),
+    line(36.51, 0, 'Doorbelasting overige', 'Hierbij berekenen wij u inzake: Order 600001 Kenteken V-12-ABC Bestuurder Jan Jansen Bekeuring - VOORLOOP0 - NLD, periode 03/09/2026 t/m 03/09/2026', '-'),
+    line(7.5, 21, 'Doorbelasting overige', 'Hierbij berekenen wij u inzake: Order 600001 Kenteken AB-123-C Bestuurder Jan Jansen Adm. kstn - VOORLOOP - NLD, periode 01/10/2026 t/m 31/10/2026', '-'),
+    line(1.51, 0, 'Doorbelasting aanvullende diensten', 'Tol A24/Blankenburgverbinding d.d 7-11-2026  11:36 - AB123C - TOLKOSTEN - NLD.'),
+    line(0.5, 21, 'Doorbelasting overige', 'Administratiekosten doorgang Blankenburg verbinding'),
+    line(0.5, 21, 'Doorbelasting overige', 'Hierbij berekenen wij u inzake'),
+    line(4.76, 21, 'Doorbelasting brandstof', 'Hierbij berekenen wij u laadkosten voor het laden bij een Tesla Supercharger d.d. 14/11/2026.'),
+    line(91.5, 0, 'Doorbelasting PV', 'Beschikkingsnummer: 123 - DatumTijd: 14-08-2026 18:41', 'AB123C', 46248, 46280),
+    line(7.5, 21, 'Doorbelasting PV', '-', 'AB123C', 46248, 46280),
+    line(7.5, 21, 'Doorbelasting vervangend vervoer', 'Hierbij berekenen wij u inzake Vervangend vervoer brandstof handling kosten als gevolg van Onderhoud/Reparatie d.d. 25/11/2026'),
+    line(77.75, 21, 'Doorbelasting vervangend vervoer', 'Hierbij berekenen wij u inzake Vervangend vervoer als gevolg van Onderhoud/Reparatie d.d. 10/11/2026'),
+    line(143.74, 0, 'Doorbelasting ROB', 'Doorbelasting i.v.m. niet reparabele band, aanvraagdatum 12/11/2026 nieuwwaarde band 164.27 €'),
+    line(66, 0, 'Doorbelasting overige', 'ER700001,KXX11X,Piet Pieters, beschikking: 1000000000000001 D.D. 22-06-26 om 13.41 4 km per uur harder', '-'),
+    line(215, 21, 'Doorbelasting overige', 'Hierbij berekenen wij u inzake'),
+  ], 'vwpfs.xlsx'))
+
+  assert.deepEqual(rows.map((row) => [row.values[3], row.values[4], row.values[5], row.values[7], row.values[8]]), [
+    ['AB123C', 'Maandtermijn (belastbaar)', 'Maandtermijn (belastbaar)', '1-11-2026', '30-11-2026'],
+    ['V12ABC', 'Doorbelasting overige', 'Boete', '3-9-2026', '3-9-2026'],
+    ['AB123C', 'Doorbelasting overige', 'Administratiekosten boete', '1-10-2026', '31-10-2026'],
+    ['AB123C', 'Doorbelasting aanvullende diensten', 'Tolkosten', '7-11-2026', '7-11-2026'],
+    ['AB123C', 'Doorbelasting overige', 'Administratiekosten tol', '1-11-2026', '30-11-2026'],
+    ['AB123C', 'Doorbelasting overige', 'Administratiekosten tol', '1-11-2026', '30-11-2026'],
+    ['AB123C', 'Doorbelasting brandstof', 'Brandstofafrekening', '14-11-2026', '14-11-2026'],
+    ['AB123C', 'Doorbelasting PV', 'Boete', '14-8-2026', '14-8-2026'],
+    ['AB123C', 'Doorbelasting PV', 'Administratiekosten boete', '14-8-2026', '14-8-2026'],
+    ['AB123C', 'Doorbelasting vervangend vervoer', 'Brandstofafrekening', '25-11-2026', '25-11-2026'],
+    ['AB123C', 'Doorbelasting vervangend vervoer', 'Vervangend vervoer', '10-11-2026', '10-11-2026'],
+    ['AB123C', 'Doorbelasting ROB', 'Bandenschade', '12-11-2026', '12-11-2026'],
+    ['KXX11X', 'Doorbelasting overige', 'Boete', '22-6-2026', '22-6-2026'],
+    ['AB123C', 'Doorbelasting overige', 'Doorbelasting overige', '1-11-2026', '30-11-2026'],
+  ])
+  assert.deepEqual(rows[0].values.slice(0, 3), ['VWPFS', '400000001', '26VTA0000001'])
+  assert.deepEqual(rows[0].values.slice(12), [500, 21, 105, 605, 'Maandtermijn (belastbaar)'])
+  assert.equal(rows[0].values[6], '1-12-2026')
+  // Met aanvulling: Type coût - Produit - aanvulling; zonder aanvulling ('-') alleen de beschrijving.
+  assert.equal(rows[7].values[16], 'Doorbelasting PV - Boete - Beschikkingsnummer: 123 - DatumTijd: 14-08-2026 18:41')
+  assert.equal(rows[8].values[16], 'Doorbelasting PV')
+  assert.equal(rows.at(-1).needsCheck, true)
+  assert.deepEqual(rows.notices, [
+    'Kenteken uit de omschrijving gehaald bij 3 regel(s).',
+    'Kostensoort niet herkend bij 1 regel(s); Produit is daar gelijk aan Type coût (gemarkeerd).',
+  ])
+  assert.ok(SUPPLIER_PROCESSORS.vwpfs.findHeaderIndex([['x'], VWPFS_HEADERS]) === 1)
+})
+
+test('classifies VWPFS order lines without driver names, numbers or dates', () => {
+  const order = (text) => `Hierbij berekenen wij u inzake: Order 612345 Kenteken X-123-AB Bestuurder Kees de Vries ${text} - VOORLOOP - NLD, periode 01/10/2026 t/m 31/10/2026`
+  assert.deepEqual([
+    'Huur', 'Trekhaak', 'VSB/WIN-regeling Klant 22-24', 'Vierseizoenen banden', 'Diesel ACM',
+    'Benzine Euro Loodvrij', 'kWh Electrisch laden', 'Handling aftanken of laden bij', 'brandstofkosten vva',
+    'Kosten vva ivm onderhoud/repar', "Extra km's ivm onderhoud/repar", 'Bedrag extra kilometers',
+    'Bezorgkosten omruil', 'Ophaalkosten', 'Levering reservesleutel', 'Eigen Risico schade',
+    'Kosten ivm niet reparabele ban', 'Reeds eerder gefactureerd: art', 'Kosten stalling ivm poolbeheer',
+    'Adminkosten Handling Tol provi', 'Tol 050726 19:02', 'Tolbetaling 26-12-25, 22:33 uu', 'Tolpassage A24 (datum en tijd)',
+    '1x faaltransport', 'Tol Huur',
+  ].map((text) => vwpfsOtherProduct(order(text))), [
+    'Huurkosten', 'Huurkosten', 'Banden contractueel', 'Banden contractueel', 'Brandstofafrekening',
+    'Brandstofafrekening', 'Brandstofafrekening', 'Brandstofafrekening', 'Brandstofafrekening',
+    'Vervangend vervoer', 'Vervangend vervoer', 'Kilometerafrekening huur',
+    'Bezorgkosten', 'Ophaalkosten', 'Sleutels', 'Eigen risico',
+    'Bandenschade', 'Doorbelasting overige', 'Poolkosten',
+    'Administratiekosten tol', 'Tolkosten', 'Tolkosten', 'Tolkosten',
+    'Transportkosten', 'Huurkosten',
+  ])
+  assert.equal(vwpfsOtherProduct('Hierbij berekenen wij u inzake de aanvraag van een vervangend kentekenbewijs.'), 'Documentkosten')
+  assert.equal(vwpfsOtherProduct('Hierbij berekenen wij u inzake voor de Demontage bestaande lader Awesems (wandmontage)'), 'Laadpaalkosten')
+  assert.equal(vwpfsOtherProduct('Hierbij berekenen wij u inzake: * Voorrijkosten en arbeid monteur overname lader * ES SIM en Backoffice'), 'Laadpaalkosten')
+  assert.equal(vwpfsOtherProduct('ER700002, P. Pieters, 100002 D.D. 21-09-26 om 17.26 10 km per uur harder rijden'), 'Boete')
+  assert.equal(vwpfsOtherProduct('Order 600002 Kenteken X-123-AB Bestuurder Kees de Vries 240226 - VOORLOOP - NLD'), null)
+  assert.equal(vwpfsPlateFromText('Factuur TB 202600001, VW Caddy Cargo, VXX22X, T. Jansen, vervangend vervoer VX333X'), 'VXX22X')
+  assert.equal(vwpfsPlateFromText('Order 600001 Kenteken GXX-44-L Bestuurder'), 'GXX44L')
+  assert.equal(vwpfsPlateFromText('Bekeuring - VOORLOOP0 - NLD'), '')
+})
+
+test('assigns VWPFS lines without a readable description by their fixed toll amounts', () => {
+  const line = (net, vatRate, supplement) => [
+    '400000001', '26VTA0000002', 46357, net, net * vatRate / 100, net * (1 + vatRate / 100), vatRate,
+    'Doorbelasting overige', supplement, 46327, 46356, '-',
+  ]
+  const order = (text) => `Hierbij berekenen wij u inzake: Order 600003 Kenteken X-123-AB Bestuurder Kees de Vries ${text} - VOORLOOP - NLD, periode 01/02/2026 t/m 28/02/2026`
+  const rows = mapVwpfsRows(parseVwpfsWorksheetRows([VWPFS_HEADERS,
+    line(1.25, 21, order('240226')),
+    line(1.57, 0, order('240226 10:03')),
+    line(-250, 0, order('Correctie factuur 100001')),
+  ], 'vwpfs.xlsx'))
+  assert.deepEqual(rows.map((row) => [row.values[3], row.values[5], Boolean(row.needsCheck)]), [
+    ['X123AB', 'Administratiekosten tol', false],
+    ['X123AB', 'Tolkosten', false],
+    ['X123AB', 'Doorbelasting overige', true],
+  ])
 })

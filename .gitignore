@@ -27,3 +27,4 @@ dist-ssr
 
 # Lokale werkbestanden (klantdata), nooit naar GitHub
 /Verwerkingsbestanden-voor-Claude/
+/Claude/
