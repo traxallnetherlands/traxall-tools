@@ -65,7 +65,7 @@ const I18N = {
       km: 'Gereden km in periode',
       kmShort: 'Gereden km',
       co2Tonnes: 'Ton CO²',
-      category: 'Aandrijving',
+      category: 'Groep rapportage',
       powertrain: 'Powertrain',
       fuelType: 'Brandstof',
       co2: 'CO² (g/km)',
@@ -124,7 +124,6 @@ const I18N = {
       },
       leaseTotal: 'Totaal',
       groups: [
-        ['Per brandstoftype', 'Brandstof'],
         ['Per entiteit', 'Entiteit'],
         ['Per leasemaatschappij', 'Leasemaatschappij'],
         ['Per berekeningsmethode', 'Methode'],
@@ -208,7 +207,7 @@ const I18N = {
       km: 'Km driven in period',
       kmShort: 'Km driven',
       co2Tonnes: 'Tonnes CO²',
-      category: 'Powertrain group',
+      category: 'Reporting group',
       powertrain: 'Powertrain',
       fuelType: 'Fuel type',
       co2: 'CO² (g/km)',
@@ -267,7 +266,6 @@ const I18N = {
       },
       leaseTotal: 'Total',
       groups: [
-        ['By fuel type', 'Fuel type'],
         ['By entity', 'Entity'],
         ['By leasing company', 'Leasing company'],
         ['By calculation method', 'Method'],
@@ -344,8 +342,7 @@ function tableColumns() {
     [c.plate, (row) => row.displayPlate || row.plate],
     [c.entity, (row) => row.entity],
     [c.costCenter, (row) => row.costCenter],
-    [c.category, (row) => categoryText(row.category)],
-    [c.fuelType, (row) => row.fuelType],
+    [c.powertrain, (row) => row.powertrain],
     [c.supplier, (row) => row.supplier],
     [c.financing, (row) => row.financing],
     [c.statusStart, (row) => statusText(row.statusStart)],
@@ -558,7 +555,7 @@ function renderResults() {
   const filter = $('deviationFilter').value || 'all'
   const filtered = filter === 'all' ? state.results : state.results.filter((row) => deviationClass(row, tolerance()) === filter)
   const rows = query
-    ? filtered.filter((row) => [row.plate, row.displayPlate, row.entity, row.costCenter, row.supplier, notesText(row), methodText(row.method), categoryText(row.category), row.fuelType]
+    ? filtered.filter((row) => [row.plate, row.displayPlate, row.entity, row.costCenter, row.supplier, notesText(row), methodText(row.method), categoryText(row.category), row.powertrain]
       .some((value) => String(value).toLowerCase().includes(query)))
     : filtered
   $('resultsBody').innerHTML = rows.map((row) => `<tr>${columns.map(([, value, className, isHtml]) => {
@@ -618,8 +615,6 @@ const DATA_COLUMNS = [
   { key: 'brand', width: 14 },
   { key: 'model', width: 18 },
   { key: 'powertrain', width: 11 },
-  { key: 'category', width: 18 },
-  { key: 'fuelType', width: 15 },
   { key: 'co2', width: 10, numFmt: '0' },
   // Contract
   { key: 'supplier', width: 22 },
@@ -650,6 +645,8 @@ const DATA_COLUMNS = [
   { key: 'deviationPct', width: 11, numFmt: '+0.0%;-0.0%;0.0%' },
   { key: 'deviationClass', width: 18 },
   { key: 'notes', width: 45 },
+  // Verborgen hulpkolom: groep voor de tabellen op het Rapportage-blad (bij lege Powertrain afgeleid van de brandstof).
+  { key: 'category', width: 18, hidden: true },
 ]
 
 function columnLetter(key) {
@@ -736,6 +733,7 @@ function buildDataSheet(workbook) {
     const excelColumn = sheet.getColumn(index + 1)
     if (column.numFmt) excelColumn.numFmt = column.numFmt
     if (column.date) excelColumn.numFmt = 'dd-mm-yyyy'
+    if (column.hidden) excelColumn.hidden = true
   })
   sheet.getRow(1).eachCell((cell) => { cell.numFmt = 'General' })
   sheet.autoFilter = { from: 'A1', to: `${columnLetter('notes')}1` }
@@ -886,7 +884,6 @@ function buildReportSheet(workbook) {
 
   // Overige uitsplitsingen
   const groups = [
-    summary.byFuel,
     summary.byEntity,
     summary.bySupplier,
     summary.byMethod.map((item) => ({ ...item, name: methodText(item.key) })),
