@@ -178,6 +178,9 @@ input:focus { outline: 2px solid #f59e0b55; border-color: var(--orange); }
 }
 
 .processing .hint { margin-top: 6px; }
+.processing-options { display: flex; align-items: flex-start; gap: 24px; }
+.processing-options > div { flex: 1 1 auto; min-width: 0; }
+.tolerance-field { display: block; flex: 0 0 auto; }
 
 .field-label {
   display: block;

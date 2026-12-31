@@ -37,7 +37,6 @@
           <div class="panel-body period-fields">
             <label class="field"><span>Vanaf</span><input id="periodStart" type="date"></label>
             <label class="field"><span>Tot en met</span><input id="periodEnd" type="date"></label>
-            <label class="field"><span>Tolerantie afwijking</span><select id="tolerance" class="tolerance-select"><option value="5">± 5%</option><option value="10">± 10%</option><option value="15" selected>± 15%</option><option value="20">± 20%</option><option value="25">± 25%</option></select></label>
             <p class="hint" id="periodDays">Wordt voorgesteld op basis van de bestandsnamen.</p>
           </div>
         </section>
@@ -45,12 +44,17 @@
         <section class="panel compact">
           <div class="panel-title">3. Verwerking</div>
           <div class="panel-body processing">
-            <div>
-              <span class="field-label">Financieringsvorm</span>
-              <div id="financingOptions" class="check-grid">
-                <span class="hint">Verschijnt na het uploaden.</span>
+            <div class="processing-options">
+              <div>
+                <span class="field-label">Financieringsvorm</span>
+                <div id="financingOptions" class="check-grid">
+                  <span class="hint">Verschijnt na het uploaden.</span>
+                </div>
               </div>
-              <p class="hint">Alleen kentekens met status Actief, Inactief of Inleverproces bezig.</p>
+              <label class="tolerance-field">
+                <span class="field-label">Tolerantie afwijking</span>
+                <select id="tolerance" class="tolerance-select"><option value="5">± 5%</option><option value="10">± 10%</option><option value="15" selected>± 15%</option><option value="20">± 20%</option><option value="25">± 25%</option></select>
+              </label>
             </div>
             <div class="language-field">
               <span class="field-label">Taal resultaat</span>
