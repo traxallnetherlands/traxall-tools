@@ -4,6 +4,7 @@ import {
   dayFromFileName,
   dayToDate,
   dayToIso,
+  daysPerYear,
   deviationClass,
   DEFAULT_TOLERANCE,
   financingMethods,
@@ -25,6 +26,8 @@ const I18N = {
     summaryTitle: '4. Samenvatting',
     categoryTitle: 'Per aandrijving',
     methodTitle: 'Per berekeningsmethode',
+    yearTitle: 'Per kalenderjaar',
+    yearHead: ['Jaar', "Aantal auto's", 'Totaal km', 'Ton CO²'],
     vehiclesTitle: '5. Voertuigen',
     search: 'Zoek op kenteken, entiteit, opmerking…',
     exportButton: 'Excel export',
@@ -48,7 +51,9 @@ const I18N = {
     notes: {
       decreased: 'Km-stand eind lager dan begin',
       unchanged: 'Km-stand niet gewijzigd',
-      shortInterval: (r) => r
+      inconsistent: (row) => `Controleren: km-standen kloppen onderling niet (${Math.round(row.inconsistentReadings.between)} km/dag tussen de standen, ${Math.round(row.inconsistentReadings.lifetime)} km/dag sinds 1e toelating), ${row.method === 'contract' ? 'contractueel jaarkilometrage gebruikt' : `dagen sinds 1e toelating gebruikt met km-stand ${row.lifetimeReading}`}`,
+      lifetimeImplausible: (row) => `Controleren: km-stand sinds 1e toelating geeft ${Math.round(row.lifetimeRate)} km/dag, contractueel jaarkilometrage gebruikt`,
+      shortInterval: ({ rejectedReadings: r }) => r
         ? `Km-standen liggen ${r.days} dagen uit elkaar (minimaal ${r.minDays} nodig), dagen sinds 1e toelating gebruikt`
         : 'Km-standen te dicht bij elkaar, dagen sinds 1e toelating gebruikt',
       unstable: 'Controleren: km-standen kort na elkaar en tempo wijkt sterk af van gemiddelde sinds 1e toelating',
@@ -84,6 +89,7 @@ const I18N = {
       activeTo: 'Actief in periode t/m',
       activeDays: 'Actieve dagen in periode',
       readingDays: 'Dagen tussen km-standen',
+      kmYear: (year) => `Gereden km ${year}`,
       contractDuration: 'Looptijd (maanden)',
       reading1Day: 'Datum stand 1',
       reading1Km: 'Km-stand 1',
@@ -108,7 +114,7 @@ const I18N = {
     filterAll: 'Alle voertuigen',
     deviationReport: (tol) => `Afwijking gereden km t.o.v. contract (tolerantie ±${tol}%)`,
     report: {
-      title: 'Rapportage gereden kilometers',
+      title: 'Kilometerrapportage',
       info: ['Periode vanaf', 'Periode tot en met', 'Dagen in periode', 'Financieringsvormen', 'Statussen', 'Begin-overzicht', 'Eind-overzicht'],
       statuses: 'Actief, Inactief, Inleverproces bezig',
       perCategory: 'Gereden kilometers per aandrijving',
@@ -128,7 +134,7 @@ const I18N = {
         ['Per leasemaatschappij', 'Leasemaatschappij'],
         ['Per berekeningsmethode', 'Methode'],
       ],
-      fileName: 'Gereden-kilometers',
+      fileName: 'Kilometerrapportage',
       to: 'tm',
     },
     methodology: [
@@ -151,6 +157,8 @@ const I18N = {
       ['Uitgangspunten', true],
       ['• Alleen kentekens met status Actief, Inactief of Inleverproces bezig worden meegenomen. Bestellingen en annuleringen tellen niet mee.'],
       ['• Kilometerstanden van 100 km of minder worden genegeerd.'],
+      ['• Kloppen de twee km-standen onderling niet (het tempo ertussen is meer dan twee keer zo hoog als zowel het gemiddelde sinds 1e toelating als het contract, bijvoorbeeld door een stand van 1.000.000 km of een te lage begin-stand), dan rekenen we met de stand die op zichzelf een geloofwaardig gemiddelde sinds 1e toelating geeft. Geeft de km-stand sinds 1e toelating meer dan 250 km per dag (bijvoorbeeld bij een geïmporteerde auto), dan gebruiken we het contractuele jaarkilometrage. Deze voertuigen krijgen de opmerking "Controleren".'],
+      ['• Beslaat de periode meer dan één kalenderjaar, dan worden de gereden kilometers per voertuig ook per kalenderjaar verdeeld: km per dag × actieve dagen in dat jaar.'],
       ['• Dubbele regels van hetzelfde kenteken worden samengevoegd; de meest recente kilometerstand wordt gebruikt.'],
       ['• CO²-uitstoot = CO²-waarde (g/km) uit het Full Fleetoverview × gereden kilometers. Volledig elektrische auto\'s rekenen we als 0.'],
       ['• Afwijking t.o.v. contract: verwachte km = contractueel jaarkilometrage ÷ 365 × actieve dagen. Afwijking % = gereden km ÷ verwachte km − 1. Auto\'s waarvan de gereden km zelf op het contract zijn geschat, worden niet vergeleken.'],
@@ -163,6 +171,8 @@ const I18N = {
     summaryTitle: '4. Summary',
     categoryTitle: 'By powertrain',
     methodTitle: 'By calculation method',
+    yearTitle: 'By calendar year',
+    yearHead: ['Year', 'Number of cars', 'Total km', 'Tonnes CO²'],
     vehiclesTitle: '5. Vehicles',
     search: 'Search by plate, entity, remark…',
     exportButton: 'Excel export',
@@ -186,7 +196,9 @@ const I18N = {
     notes: {
       decreased: 'End reading lower than start reading',
       unchanged: 'Odometer reading unchanged',
-      shortInterval: (r) => r
+      inconsistent: (row) => `Check: readings do not match (${Math.round(row.inconsistentReadings.between)} km/day between the readings, ${Math.round(row.inconsistentReadings.lifetime)} km/day since first registration), ${row.method === 'contract' ? 'contractual annual mileage used' : `days since first registration used with reading ${row.lifetimeReading}`}`,
+      lifetimeImplausible: (row) => `Check: reading since first registration gives ${Math.round(row.lifetimeRate)} km/day, contractual annual mileage used`,
+      shortInterval: ({ rejectedReadings: r }) => r
         ? `Readings are ${r.days} days apart (at least ${r.minDays} needed), days since first registration used`
         : 'Readings too close together, days since first registration used',
       unstable: 'Check: readings close together and rate differs strongly from the average since first registration',
@@ -226,6 +238,7 @@ const I18N = {
       activeTo: 'Active in period until',
       activeDays: 'Active days in period',
       readingDays: 'Days between readings',
+      kmYear: (year) => `Km driven ${year}`,
       contractDuration: 'Contract term (months)',
       reading1Day: 'Date reading 1',
       reading1Km: 'Reading 1 (km)',
@@ -270,7 +283,7 @@ const I18N = {
         ['By leasing company', 'Leasing company'],
         ['By calculation method', 'Method'],
       ],
-      fileName: 'Mileage-report',
+      fileName: 'Mileage report',
       to: 'to',
     },
     methodology: [
@@ -293,6 +306,8 @@ const I18N = {
       ['Assumptions', true],
       ['• Only licence plates with status Active, Inactive or Return in progress are included. Orders and cancellations are excluded.'],
       ['• Odometer readings of 100 km or less are ignored.'],
+      ['• If the two readings do not match (the rate between them is more than twice both the average since first registration and the contract, for example because of a reading of 1,000,000 km or a start reading that is too low), the reading that gives a credible average since first registration on its own is used. If the reading since first registration gives more than 250 km per day (for example for an imported car), the contractual annual mileage is used. These vehicles are marked "Check".'],
+      ['• If the period covers more than one calendar year, the kilometres per vehicle are also split by calendar year: km per day × active days in that year.'],
       ['• Duplicate rows of the same licence plate are merged; the most recent odometer reading is used.'],
       ['• CO² emissions = CO² value (g/km) from the Full Fleetoverview × kilometres driven. Fully electric cars count as 0.'],
       ['• Deviation vs. contract: expected km = contractual annual mileage ÷ 365 × active days. Deviation % = km driven ÷ expected km − 1. Vehicles whose kilometres were themselves estimated from the contract are not compared.'],
@@ -307,7 +322,7 @@ const fmt = (digits = 0) => new Intl.NumberFormat(t().locale, { minimumFractionD
 const statusText = (status) => t().statuses[status] || status || ''
 const notesText = (row) => row.notes.map((note) => {
   const text = t().notes[note]
-  if (typeof text === 'function') return text(row.rejectedReadings)
+  if (typeof text === 'function') return text(row)
   return text || note
 }).join('; ')
 const categoryText = (key) => t().categories[key]
@@ -537,6 +552,12 @@ function renderSummary() {
     <tbody>${summary.byCategory.map((row) => `<tr><td>${escapeHtml(categoryText(row.key))}</td><td class="num">${fmt().format(row.vehicles)}</td><td class="num">${fmt().format(row.km)}</td><td class="num">${fmt().format(row.vehicles ? row.km / row.vehicles : 0)}</td><td class="num">${fmt(2).format(row.co2Tonnes)}</td></tr>`).join('')}</tbody>
     <tfoot><tr><td>${t().total}</td><td class="num">${fmt().format(summary.vehicles)}</td><td class="num">${fmt().format(summary.totalKm)}</td><td class="num">${fmt().format(summary.averageKm)}</td><td class="num">${fmt(2).format(summary.co2Tonnes)}</td></tr></tfoot>`
 
+  $('yearBox').hidden = summary.byYear.length < 2
+  $('yearTitle').textContent = t().yearTitle
+  $('yearTable').innerHTML = `${head(t().yearHead)}
+    <tbody>${summary.byYear.map((row) => `<tr><td>${row.year}</td><td class="num">${fmt().format(row.vehicles)}</td><td class="num">${fmt().format(row.km)}</td><td class="num">${fmt(2).format(row.co2Tonnes)}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td>${t().total}</td><td></td><td class="num">${fmt().format(summary.totalKm)}</td><td class="num">${fmt(2).format(summary.co2Tonnes)}</td></tr></tfoot>`
+
   $('methodTable').innerHTML = `${head(t().methodHead)}
     <tbody>${summary.byMethod.map((row) => `<tr><td>${escapeHtml(methodText(row.key))}</td><td class="num">${fmt().format(row.vehicles)}</td><td class="num">${fmt().format(row.km)}</td><td class="num">${summary.totalKm ? Math.round((row.km / summary.totalKm) * 100) : 0}%</td></tr>`).join('')}</tbody>`
   const devRow = (label, row, cls = '') => `<tr><td>${label}</td><td class="num">${fmt().format(row.vehicles)}</td><td class="num">${fmt().format(row.km)}</td><td class="num">${row.key === 'none' ? '' : fmt().format(row.expectedKm)}</td><td class="num">${row.key === 'none' ? '' : fmt().format(row.deviationKm)}</td><td class="num ${cls}">${row.key === 'none' || !row.expectedKm ? '' : `${row.km >= row.expectedKm ? '+' : ''}${fmt(1).format((row.km / row.expectedKm - 1) * 100)}%`}</td></tr>`
@@ -606,7 +627,7 @@ function sectionTitle(sheet, rowNumber, text) {
   cell.font = { bold: true, size: 12, color: { argb: BLUE } }
 }
 
-const DATA_COLUMNS = [
+const BASE_DATA_COLUMNS = [
   // Klant en voertuig
   { key: 'plate', width: 12 },
   { key: 'driver', width: 24 },
@@ -649,6 +670,22 @@ const DATA_COLUMNS = [
   { key: 'category', width: 18, hidden: true },
 ]
 
+let DATA_COLUMNS = BASE_DATA_COLUMNS
+const multiYear = () => (state.summary?.byYear?.length || 0) > 1
+
+// Bij een periode over meerdere kalenderjaren komt na "Gereden km in periode" een kolom per jaar.
+function setDataColumns() {
+  if (!multiYear()) {
+    DATA_COLUMNS = BASE_DATA_COLUMNS
+    return
+  }
+  const index = BASE_DATA_COLUMNS.findIndex((column) => column.key === 'km') + 1
+  const years = state.summary.byYear.map(({ year }) => ({ key: `km${year}`, year, width: 13, numFmt: '#,##0' }))
+  DATA_COLUMNS = [...BASE_DATA_COLUMNS.slice(0, index), ...years, ...BASE_DATA_COLUMNS.slice(index)]
+}
+
+const columnHeader = (column) => (column.year ? t().columns.kmYear(column.year) : t().columns[column.key])
+
 function columnLetter(key) {
   let n = DATA_COLUMNS.findIndex((column) => column.key === key) + 1
   let letters = ''
@@ -662,7 +699,7 @@ function columnLetter(key) {
 
 function buildDataSheet(workbook) {
   const sheet = workbook.addWorksheet(t().sheets.data, { views: [{ state: 'frozen', ySplit: 1, xSplit: 1 }] })
-  sheet.columns = DATA_COLUMNS.map(({ key, width }) => ({ header: t().columns[key], key, width }))
+  sheet.columns = DATA_COLUMNS.map((column) => ({ header: columnHeader(column), key: column.key, width: column.width }))
   styleHeader(sheet.getRow(1))
   const kmPerDayCol = columnLetter('kmPerDay')
   const daysCol = columnLetter('activeDays')
@@ -704,13 +741,25 @@ function buildDataSheet(workbook) {
       cell('readingDays').value = { formula: `${ref('reading2Day')}-${ref('reading1Day')}`, result: row.readingDays }
     }
     if (row.method === 'lifetime' && row.lifetimeFrom !== null && row.reading2) {
-      // Km per dag sinds 1e toelating (of start contract als die datum ontbreekt).
+      // Km per dag sinds 1e toelating (of start contract als die datum ontbreekt), met de gebruikte km-stand.
       const originRef = ref(row.registrationDate !== null ? 'registrationDate' : 'startDate')
-      cell('kmPerDay').value = { formula: `${ref('reading2Km')}/(${ref('reading2Day')}-${originRef})`, result: row.kmPerDay }
+      const used = row.lifetimeReading === 1 ? 'reading1' : 'reading2'
+      cell('kmPerDay').value = { formula: `${ref(`${used}Km`)}/(${ref(`${used}Day`)}-${originRef})`, result: row.kmPerDay }
+    } else if (row.method === 'contract' && row.contractAnnual > 0) {
+      cell('kmPerDay').value = { formula: `${ref('contractMileage')}/365`, result: row.kmPerDay }
     } else if (row.method === 'readings' && row.readingDays > 0) {
       cell('kmPerDay').value = { formula: `(${ref('reading2Km')}-${ref('reading1Km')})/${ref('readingDays')}`, result: row.kmPerDay }
     }
     cell('km').value = { formula: `${kmPerDayCol}${r}*${daysCol}${r}`, result: row.km }
+    // Km per kalenderjaar: km per dag × actieve dagen in dat jaar.
+    const yearDays = daysPerYear(row.activeFrom, row.activeTo)
+    for (const column of DATA_COLUMNS.filter((item) => item.year)) {
+      const y = column.year
+      cell(column.key).value = {
+        formula: `${kmPerDayCol}${r}*MAX(0,MIN(${ref('activeTo')},DATE(${y},12,31))-MAX(${ref('activeFrom')},DATE(${y},1,1))+1)`,
+        result: row.kmPerDay * (yearDays[y] || 0),
+      }
+    }
     cell('co2Tonnes').value = {
       formula: `IF(${categoryCol}${r}="${electric}",0,${co2Col}${r}*${kmCol}${r}/1000000)`,
       result: row.co2Tonnes,
@@ -806,6 +855,34 @@ function buildReportSheet(workbook) {
   totalRow.eachCell((cell) => { cell.border = { top: { style: 'thin', color: { argb: BLUE } } } })
   numberFormats(firstCategoryRow, r, { B: '#,##0', C: '#,##0', D: '#,##0', E: '0.00' })
   const categoryTotalRow = r
+
+  // Per kalenderjaar (alleen bij een periode over meerdere jaren)
+  if (multiYear()) {
+    r += 3
+    sectionTitle(sheet, r, t().yearTitle)
+    r += 1
+    sheet.getRow(r).values = t().yearHead
+    styleHeader(sheet.getRow(r))
+    const firstYearRow = r + 1
+    const electric = categoryText('electric')
+    for (const item of summary.byYear) {
+      r += 1
+      const yearRange = range(columnLetter(`km${item.year}`))
+      const co2PerKm = range(columnLetter('co2'))
+      sheet.getCell(`A${r}`).value = item.year
+      sheet.getCell(`B${r}`).value = { formula: `COUNTIF(${yearRange},">0")`, result: item.vehicles }
+      sheet.getCell(`C${r}`).value = { formula: `SUM(${yearRange})`, result: item.km }
+      sheet.getCell(`D${r}`).value = { formula: `SUMPRODUCT((${catRange}<>"${electric}")*${co2PerKm}*${yearRange})/1000000`, result: item.co2Tonnes }
+    }
+    r += 1
+    sheet.getCell(`A${r}`).value = t().total
+    sheet.getCell(`C${r}`).value = { formula: `SUM(C${firstYearRow}:C${r - 1})`, result: summary.totalKm }
+    sheet.getCell(`D${r}`).value = { formula: `SUM(D${firstYearRow}:D${r - 1})`, result: summary.co2Tonnes }
+    sheet.getRow(r).font = { bold: true }
+    ;['A', 'B', 'C', 'D'].forEach((col) => { sheet.getCell(`${col}${r}`).border = { top: { style: 'thin', color: { argb: BLUE } } } })
+    numberFormats(firstYearRow, r, { A: '0', B: '#,##0', C: '#,##0', D: '0.00' })
+    for (let i = firstYearRow; i <= r; i++) sheet.getCell(`A${i}`).alignment = { horizontal: 'left' }
+  }
 
   // Aanlevering duurzaamheidsrapportage (opzet van het lease-template)
   r += 3
@@ -925,6 +1002,7 @@ async function exportExcel() {
     workbook.created = new Date()
     // Excel berekent alle formules opnieuw bij openen, zodat ook nulwaarden direct zichtbaar zijn.
     workbook.calcProperties.fullCalcOnLoad = true
+    setDataColumns()
     buildReportSheet(workbook)
     buildDataSheet(workbook)
     buildMethodSheet(workbook)

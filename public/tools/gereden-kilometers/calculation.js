@@ -68,8 +68,15 @@ export const NOTES = {
   implausible: 'implausible',
   low: 'low',
   contractTotal: 'contractTotal',
+  inconsistent: 'inconsistent',
+  lifetimeImplausible: 'lifetimeImplausible',
 }
-export const WARNING_NOTES = [NOTES.unstable, NOTES.decreased, NOTES.implausible, NOTES.low, NOTES.noData, NOTES.contractTotal]
+export const WARNING_NOTES = [NOTES.unstable, NOTES.decreased, NOTES.implausible, NOTES.low, NOTES.noData, NOTES.contractTotal, NOTES.inconsistent, NOTES.lifetimeImplausible]
+
+// Tempo tussen twee km-standen dat meer dan deze factor hoger ligt dan zowel het gemiddelde sinds
+// 1e toelating als het contract, wijst op een foutieve km-stand (bijvoorbeeld 1.000.000 of een
+// begin-stand van 1.331 km bij een auto van 3 jaar oud).
+export const INCONSISTENT_FACTOR = 2
 
 const COLUMNS = {
   plate: ['License Plate', 'Kenteken'],
@@ -160,11 +167,22 @@ export function formatDay(day) {
 }
 
 // Haalt de exportdatum uit een bestandsnaam zoals "Full Fleetoverview (intern)_20251231_130902.xlsx".
+// Datum uit de bestandsnaam: JJJJMMDD (Full Fleetoverview_20261231_...) of DDMMJJJJ (31122026-full-fleetoverview-...).
 export function dayFromFileName(name) {
-  const match = String(name ?? '').match(/(?:^|[^0-9])(20\d{2})(\d{2})(\d{2})(?:[^0-9]|$)/)
-  if (!match) return null
-  const day = Math.round(Date.UTC(+match[1], +match[2] - 1, +match[3]) / DAY)
-  return Number.isFinite(day) ? day : null
+  const text = String(name ?? '')
+  const valid = (year, month, day) => {
+    if (month < 1 || month > 12 || day < 1 || day > 31) return null
+    const date = new Date(Date.UTC(year, month - 1, day))
+    return date.getUTCMonth() === month - 1 ? Math.round(date.getTime() / DAY) : null
+  }
+  for (const match of text.matchAll(/(?:^|[^0-9])(\d{8})(?=[^0-9]|$)/g)) {
+    const digits = match[1]
+    const ymd = /^20\d{2}/.test(digits) ? valid(+digits.slice(0, 4), +digits.slice(4, 6), +digits.slice(6, 8)) : null
+    if (ymd !== null) return ymd
+    const dmy = /20\d{2}$/.test(digits) ? valid(+digits.slice(4, 8), +digits.slice(2, 4), +digits.slice(0, 2)) : null
+    if (dmy !== null) return dmy
+  }
+  return null
 }
 
 export function categorize(powertrain, fuelType) {
@@ -292,9 +310,27 @@ function determineRate(vehicle, readings, thresholds = readingThresholds(365)) {
   if (first && last && last.day - first.day >= thresholds.minDays) {
     if (last.km > first.km) {
       const rate = (last.km - first.km) / (last.day - first.day)
-      if (last.day - first.day < thresholds.stableDays && origin !== null && last.day - origin >= MIN_LIFETIME_DAYS) {
-        const lifetime = last.km / (last.day - origin)
-        if (lifetime > 0 && (rate / lifetime > 2 || rate / lifetime < 0.5)) notes.push(NOTES.unstable)
+      const lifetimeOf = (reading) => (origin !== null && reading.day - origin >= MIN_LIFETIME_DAYS ? reading.km / (reading.day - origin) : null)
+      const lifetime2 = lifetimeOf(last)
+      const lifetime1 = lifetimeOf(first)
+      const contractRate = contractAnnual(vehicle).annual / 365
+      const inconsistent = lifetime2 !== null && lifetime2 > 0 && rate > INCONSISTENT_FACTOR * lifetime2
+        && (contractRate <= 0 || rate > INCONSISTENT_FACTOR * contractRate)
+      if (inconsistent) {
+        // Eén van de standen klopt niet. Gebruik de stand die op zichzelf een geloofwaardig gemiddelde geeft.
+        const info = { between: rate, lifetime: lifetime2 }
+        if (lifetime2 <= MAX_PLAUSIBLE_KM_PER_DAY) {
+          return { method: 'lifetime', rate: lifetime2, reading1: first, reading2: last, lifetimeFrom: origin, lifetimeReading: 2, notes: [NOTES.inconsistent], inconsistent: info }
+        }
+        if (lifetime1 !== null && lifetime1 > 0 && lifetime1 <= MAX_PLAUSIBLE_KM_PER_DAY) {
+          return { method: 'lifetime', rate: lifetime1, reading1: first, reading2: last, lifetimeFrom: origin, lifetimeReading: 1, notes: [NOTES.inconsistent], inconsistent: { ...info, lifetime: lifetime1 } }
+        }
+        if (contractRate > 0) {
+          return { method: 'contract', rate: contractRate, reading1: first, reading2: last, notes: [NOTES.inconsistent], inconsistent: info }
+        }
+      }
+      if (last.day - first.day < thresholds.stableDays && lifetime2 !== null) {
+        if (lifetime2 > 0 && (rate / lifetime2 > 2 || rate / lifetime2 < 0.5)) notes.push(NOTES.unstable)
       }
       return { method: 'readings', rate, reading1: first, reading2: last, notes }
     }
@@ -307,6 +343,13 @@ function determineRate(vehicle, readings, thresholds = readingThresholds(365)) {
 
   const latest = last
   if (latest && origin !== null && latest.day - origin >= MIN_LIFETIME_DAYS) {
+    const lifetimeRate = latest.km / (latest.day - origin)
+    const contractRate = contractAnnual(vehicle).annual / 365
+    if (lifetimeRate > MAX_PLAUSIBLE_KM_PER_DAY && contractRate > 0) {
+      // Te hoog gemiddelde sinds 1e toelating: de km-teller begon waarschijnlijk niet bij die datum
+      // (bijvoorbeeld een geïmporteerde of gebruikte auto). Gebruik het contract.
+      return { method: 'contract', rate: contractRate, reading1: first !== latest ? first : null, reading2: latest, notes: [...notes, NOTES.lifetimeImplausible], rejected, lifetimeRate }
+    }
     return {
       method: 'lifetime',
       rate: latest.km / (latest.day - origin),
@@ -314,6 +357,7 @@ function determineRate(vehicle, readings, thresholds = readingThresholds(365)) {
       reading1: first !== latest ? first : null,
       reading2: latest,
       lifetimeFrom: origin,
+      lifetimeReading: 2,
       notes,
       rejected,
     }
@@ -406,6 +450,9 @@ export function calculateMileage({ startRows, endRows, periodStart, periodEnd, f
       readingDays: rate.reading1 && rate.reading2 ? rate.reading2.day - rate.reading1.day : null,
       rejectedReadings: rate.rejected ?? null,
       lifetimeFrom: rate.lifetimeFrom ?? null,
+      lifetimeReading: rate.lifetimeReading ?? null,
+      inconsistentReadings: rate.inconsistent ?? null,
+      lifetimeRate: rate.lifetimeRate ?? null,
       method: rate.method,
       kmPerDay: rate.rate,
       km,
@@ -420,6 +467,24 @@ export function calculateMileage({ startRows, endRows, periodStart, periodEnd, f
 
   results.sort((a, b) => b.km - a.km || a.plate.localeCompare(b.plate))
   return results
+}
+
+// Dagen van een voertuig per kalenderjaar binnen zijn actieve periode.
+export function daysPerYear(from, to) {
+  const years = {}
+  if (from === null || to === null || to < from) return years
+  const firstYear = new Date(from * DAY).getUTCFullYear()
+  const lastYear = new Date(to * DAY).getUTCFullYear()
+  for (let year = firstYear; year <= lastYear; year += 1) {
+    const start = Math.max(from, Math.round(Date.UTC(year, 0, 1) / DAY))
+    const end = Math.min(to, Math.round(Date.UTC(year, 11, 31) / DAY))
+    if (end >= start) years[year] = end - start + 1
+  }
+  return years
+}
+
+export function periodYears(periodStart, periodEnd) {
+  return Object.keys(daysPerYear(periodStart, periodEnd)).map(Number)
 }
 
 export function summarize(results, periodStart, periodEnd, tolerance = DEFAULT_TOLERANCE) {
@@ -471,7 +536,19 @@ export function summarize(results, periodStart, periodEnd, tolerance = DEFAULT_T
     averageKm: results.length ? totalKm / results.length : 0,
     co2Tonnes: results.reduce((sum, row) => sum + row.co2Tonnes, 0),
     byCategory,
-    byFuel: group('fuelType'),
+    byYear: periodYears(periodStart, periodEnd).map((year) => {
+      let vehicles = 0
+      let km = 0
+      let co2Tonnes = 0
+      for (const row of results) {
+        const days = daysPerYear(row.activeFrom, row.activeTo)[year] || 0
+        if (!days) continue
+        vehicles += 1
+        km += row.kmPerDay * days
+        co2Tonnes += row.km ? (row.co2Tonnes * days) / row.activeDays : 0
+      }
+      return { year, vehicles, km, co2Tonnes }
+    }),
     byMethod: Object.keys(METHODS).map((key) => {
       const rows = results.filter((row) => row.method === key)
       return { key, name: METHODS[key], vehicles: rows.length, km: rows.reduce((sum, row) => sum + row.km, 0) }

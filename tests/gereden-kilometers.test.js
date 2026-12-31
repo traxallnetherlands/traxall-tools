@@ -7,6 +7,8 @@ import {
   DEFAULT_TOLERANCE,
   dayToDate,
   dayToIso,
+
+  daysPerYear,
   readingThresholds,
   deviationClass,
   financingMethods,
@@ -137,7 +139,7 @@ test('summarizes per category and calculates CO2 for combustion vehicles', () =>
 test('treats a very high contract mileage as total over the term and flags outliers', () => {
   const endRows = [
     fleetRow({ 'License Plate': 'AA111A', 'Contract Mileage': 150000, 'Contract Duration': 60 }),
-    fleetRow({ 'License Plate': 'BB222B', 'Date of Last Mileage': '2026-06-30', 'Vehicle Mileage': 200000 }),
+    fleetRow({ 'License Plate': 'BB222B', 'Date of Last Mileage': '2026-06-30', 'Vehicle Mileage': 170000 }),
     fleetRow({ 'License Plate': 'CC333C', 'Contract Mileage': 0 }),
   ]
   const startRows = [fleetRow({ 'License Plate': 'BB222B', 'Date of Last Mileage': '2025-12-31', 'Vehicle Mileage': 120000 })]
@@ -259,4 +261,53 @@ test('judges the reading interval on the active days of a vehicle returned early
   assert.equal(row.method, 'readings')
   assert.equal(row.readingDays, 60)
   assert.ok(!row.notes.includes('shortInterval'))
+})
+
+test('reads DDMMYYYY dates from file names', () => {
+  assert.equal(dayToIso(dayFromFileName('31122025-full-fleetoverview-Dustin.xlsx')), '2025-12-31')
+  assert.equal(dayToIso(dayFromFileName('01042025-full-fleetoverview-Shell.xlsx')), '2025-04-01')
+  assert.equal(dayToIso(dayFromFileName('Full_Fleetoverview_20261231_Makro.xlsx')), '2026-12-31')
+})
+
+test('ignores an odometer reading that does not match the other reading', () => {
+  const base = { 'Registration Date': '2022-10-03', 'Start Date': '2022-10-03', 'Contract Mileage': 30000 }
+  // Begin-stand van 1.331 km bij een auto van ruim 2 jaar: onmogelijk laag
+  const startRows = [
+    fleetRow({ ...base, 'License Plate': 'L0W111', 'Date of Last Mileage': '2025-01-15', 'Vehicle Mileage': 1331 }),
+    fleetRow({ ...base, 'License Plate': 'M1LL10', 'Date of Last Mileage': '2025-01-15', 'Vehicle Mileage': 60000 }),
+  ]
+  const endRows = [
+    fleetRow({ ...base, 'License Plate': 'L0W111', 'Date of Last Mileage': '2026-05-05', 'Vehicle Mileage': 110888 }),
+    // Eind-stand van 1.000.000 km: plaatshouder
+    fleetRow({ ...base, 'License Plate': 'M1LL10', 'Date of Last Mileage': '2026-05-05', 'Vehicle Mileage': 1000000 }),
+  ]
+  const results = calculateMileage({ startRows, endRows, periodStart, periodEnd })
+  const byPlate = Object.fromEntries(results.map((row) => [row.plate, row]))
+  assert.equal(byPlate.L0W111.method, 'lifetime')
+  assert.equal(byPlate.L0W111.lifetimeReading, 2)
+  assert.ok(byPlate.L0W111.notes.includes('inconsistent'))
+  assert.ok(byPlate.L0W111.kmPerDay < 100)
+  assert.equal(byPlate.M1LL10.method, 'lifetime')
+  assert.equal(byPlate.M1LL10.lifetimeReading, 1)
+  assert.ok(byPlate.M1LL10.kmPerDay < 100)
+})
+
+test('uses the contract when the reading since first registration is implausible', () => {
+  const endRows = [fleetRow({ 'Registration Date': '2026-05-15', 'Start Date': '2026-05-15', 'Date of Last Mileage': '2026-10-05', 'Vehicle Mileage': 105520, 'Contract Mileage': 30000 })]
+  const [row] = calculateMileage({ startRows: [], endRows, periodStart, periodEnd })
+  assert.equal(row.method, 'contract')
+  assert.ok(row.notes.includes('lifetimeImplausible'))
+  assert.equal(Math.round(row.kmPerDay * 365), 30000)
+})
+
+test('splits kilometres by calendar year for a period of several years', () => {
+  assert.deepEqual(daysPerYear(toDay('2024-01-01'), toDay('2026-12-31')), { 2024: 366, 2025: 365, 2026: 365 })
+  const startRows = [fleetRow({ 'Date of Last Mileage': '2023-12-31', 'Vehicle Mileage': 20000 })]
+  const endRows = [fleetRow({ 'Date of Last Mileage': '2026-12-31', 'Vehicle Mileage': 129600 })]
+  const from = toDay('2024-01-01')
+  const results = calculateMileage({ startRows, endRows, periodStart: from, periodEnd })
+  const summary = summarize(results, from, periodEnd)
+  assert.deepEqual(summary.byYear.map((row) => row.year), [2024, 2025, 2026])
+  assert.equal(Math.round(summary.byYear.reduce((sum, row) => sum + row.km, 0)), Math.round(summary.totalKm))
+  assert.equal(Math.round(summary.byYear[0].km), 36600)
 })
