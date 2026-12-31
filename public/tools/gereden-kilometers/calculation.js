@@ -310,8 +310,10 @@ function determineRate(vehicle, readings, thresholds = readingThresholds(365)) {
     return {
       method: 'lifetime',
       rate: latest.km / (latest.day - origin),
-      reading1: { day: origin, km: 0 },
+      // Toon de echte km-standen; de berekening loopt vanaf de datum 1e toelating (lifetimeFrom).
+      reading1: first !== latest ? first : null,
       reading2: latest,
+      lifetimeFrom: origin,
       notes,
       rejected,
     }
@@ -403,6 +405,7 @@ export function calculateMileage({ startRows, endRows, periodStart, periodEnd, f
       reading2: rate.reading2,
       readingDays: rate.reading1 && rate.reading2 ? rate.reading2.day - rate.reading1.day : null,
       rejectedReadings: rate.rejected ?? null,
+      lifetimeFrom: rate.lifetimeFrom ?? null,
       method: rate.method,
       kmPerDay: rate.rate,
       km,

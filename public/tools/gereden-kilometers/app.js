@@ -49,8 +49,8 @@ const I18N = {
       decreased: 'Km-stand eind lager dan begin',
       unchanged: 'Km-stand niet gewijzigd',
       shortInterval: (r) => r
-        ? `Km-standen ${dmy(r.first.day)} en ${dmy(r.last.day)} liggen ${r.days} dagen uit elkaar (minimaal ${r.minDays} nodig): berekend met km-stand sinds 1e toelating`
-        : 'Km-standen begin en eind te dicht bij elkaar: berekend met km-stand sinds 1e toelating',
+        ? `Km-standen liggen ${r.days} dagen uit elkaar (minimaal ${r.minDays} nodig): km per dag = km-stand 2 ÷ dagen sinds 1e toelating`
+        : 'Km-standen te dicht bij elkaar: km per dag = km-stand 2 ÷ dagen sinds 1e toelating',
       unstable: 'Controleren: km-standen kort na elkaar en tempo wijkt sterk af van gemiddelde sinds 1e toelating',
       noData: 'Geen km-standen en geen jaarkilometrage',
       missingInEnd: 'Niet meer in eind-overzicht',
@@ -141,7 +141,7 @@ const I18N = {
       ['Staan in beide overzichten bruikbare kilometerstanden die minimaal een kwart van de actieve dagen van het voertuig in de periode uit elkaar liggen (minimaal 30 en maximaal 90 dagen; bij een heel jaar actief 90 dagen, bij een kwartaal 30 dagen), dan is het gemiddelde per dag het verschil in kilometers gedeeld door het aantal dagen tussen beide standen. Liggen de standen dichter bij elkaar, dan zijn ze te weinig betrouwbaar en wordt methode 2 gebruikt. Liggen ze minder dan de helft van de actieve dagen uit elkaar (minimaal 45 en maximaal 180 dagen), dan wordt het tempo vergeleken met het gemiddelde sinds 1e toelating; is het meer dan twee keer zo hoog of minder dan de helft, dan krijgt het voertuig de opmerking "Controleren".'],
       [''],
       ['2. Km-stand sinds 1e toelating', true],
-      ['Is er maar één bruikbare kilometerstand (bijvoorbeeld bij een nieuw voertuig, of als de stand niet is gewijzigd), dan delen we de meest recente stand door het aantal dagen sinds de datum van 1e toelating.'],
+      ['Is er maar één bruikbare kilometerstand (bijvoorbeeld bij een nieuw voertuig, of als de stand niet is gewijzigd), dan delen we de meest recente stand door het aantal dagen sinds de datum van 1e toelating. Dit geldt ook als de twee standen te dicht bij elkaar liggen. In de export staan dan wel beide km-standen, maar km per dag is km-stand 2 gedeeld door het aantal dagen sinds 1e toelating.'],
       [''],
       ['3. Contractueel jaarkilometrage', true],
       ['Zonder bruikbare kilometerstand gebruiken we het contractuele jaarkilometrage, gedeeld door 365. Op voertuigniveau is dit minder nauwkeurig, maar voor het totale wagenpark geeft het een beter beeld dan de waarde op nul te zetten.'],
@@ -188,8 +188,8 @@ const I18N = {
       decreased: 'End reading lower than start reading',
       unchanged: 'Odometer reading unchanged',
       shortInterval: (r) => r
-        ? `Readings ${dmy(r.first.day)} and ${dmy(r.last.day)} are ${r.days} days apart (at least ${r.minDays} needed): calculated from the reading since first registration`
-        : 'Start and end readings too close together: calculated from the reading since first registration',
+        ? `Readings are ${r.days} days apart (at least ${r.minDays} needed): km per day = reading 2 ÷ days since first registration`
+        : 'Readings too close together: km per day = reading 2 ÷ days since first registration',
       unstable: 'Check: readings close together and rate differs strongly from the average since first registration',
       noData: 'No readings and no annual mileage',
       missingInEnd: 'No longer in end overview',
@@ -284,7 +284,7 @@ const I18N = {
       ['If both overviews contain usable odometer readings at least a quarter of the active days of the vehicle in the period apart (at least 30 and at most 90 days; 90 days when active for a full year, 30 days for a quarter), the daily average is the difference in kilometres divided by the number of days between the readings. Readings closer together are not reliable enough and method 2 is used instead. If they are less than half the active days apart (at least 45 and at most 180 days), the rate is compared with the average since first registration; if it is more than twice as high or less than half, the vehicle is marked "Check".'],
       [''],
       ['2. Reading since first registration', true],
-      ['If only one usable reading is available (for example for a new vehicle, or when the reading did not change), the most recent reading is divided by the number of days since the date of first registration.'],
+      ['If only one usable reading is available (for example for a new vehicle, or when the reading did not change), the most recent reading is divided by the number of days since the date of first registration. This also applies when the two readings are too close together. The export then still shows both readings, but km per day is reading 2 divided by the number of days since first registration.'],
       [''],
       ['3. Contractual annual mileage', true],
       ['Without a usable odometer reading the contractual annual mileage divided by 365 is used. This is less accurate per vehicle, but gives a better picture for the fleet as a whole than setting the value to zero.'],
@@ -307,7 +307,6 @@ const I18N = {
 const t = () => I18N[state.lang]
 const fmt = (digits = 0) => new Intl.NumberFormat(t().locale, { minimumFractionDigits: digits, maximumFractionDigits: digits })
 const statusText = (status) => t().statuses[status] || status || ''
-const dmy = (day) => dayToIso(day).split('-').reverse().join('-')
 const notesText = (row) => row.notes.map((note) => {
   const text = t().notes[note]
   if (typeof text === 'function') return text(row.rejectedReadings)
@@ -707,7 +706,11 @@ function buildDataSheet(workbook) {
     if (row.readingDays !== null) {
       cell('readingDays').value = { formula: `${ref('reading2Day')}-${ref('reading1Day')}`, result: row.readingDays }
     }
-    if ((row.method === 'readings' || row.method === 'lifetime') && row.readingDays > 0) {
+    if (row.method === 'lifetime' && row.lifetimeFrom !== null && row.reading2) {
+      // Km per dag sinds 1e toelating (of start contract als die datum ontbreekt).
+      const originRef = ref(row.registrationDate !== null ? 'registrationDate' : 'startDate')
+      cell('kmPerDay').value = { formula: `${ref('reading2Km')}/(${ref('reading2Day')}-${originRef})`, result: row.kmPerDay }
+    } else if (row.method === 'readings' && row.readingDays > 0) {
       cell('kmPerDay').value = { formula: `(${ref('reading2Km')}-${ref('reading1Km')})/${ref('readingDays')}`, result: row.kmPerDay }
     }
     cell('km').value = { formula: `${kmPerDayCol}${r}*${daysCol}${r}`, result: row.km }

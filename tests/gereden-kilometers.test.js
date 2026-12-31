@@ -206,6 +206,12 @@ test('only trusts odometer readings that are far enough apart', () => {
     { first: '2026-11-01', last: '2026-12-01', days: 30, minDays: 90 },
   )
   assert.equal(byPlate.STE4DY.rejectedReadings, null)
+  // De export toont de echte km-standen; km per dag loopt vanaf de datum 1e toelating.
+  assert.equal(dayToIso(byPlate.SH0RT1.reading1.day), '2026-11-01')
+  assert.equal(dayToIso(byPlate.SH0RT1.reading2.day), '2026-12-01')
+  assert.equal(byPlate.SH0RT1.readingDays, 30)
+  assert.equal(dayToIso(byPlate.SH0RT1.lifetimeFrom), '2024-01-01')
+  assert.equal(byPlate.SH0RT1.kmPerDay, 45000 / (toDay('2026-12-01') - toDay('2024-01-01')))
   assert.equal(byPlate.UNST4B.method, 'readings')
   assert.equal(byPlate.UNST4B.readingDays, 120)
   assert.ok(byPlate.UNST4B.notes.includes('unstable'))
