@@ -288,6 +288,7 @@ function determineRate(vehicle, readings, thresholds = readingThresholds(365)) {
   const notes = []
 
   const origin = vehicle.registrationDate ?? vehicle.startDate
+  let rejected = null
   if (first && last && last.day - first.day >= thresholds.minDays) {
     if (last.km > first.km) {
       const rate = (last.km - first.km) / (last.day - first.day)
@@ -300,6 +301,8 @@ function determineRate(vehicle, readings, thresholds = readingThresholds(365)) {
     notes.push(last.km < first.km ? NOTES.decreased : NOTES.unchanged)
   } else if (first && last && first !== last) {
     notes.push(NOTES.shortInterval)
+    // Bewaar de afgekeurde standen, zodat de opmerking kan tonen om welke standen het gaat.
+    rejected = { first, last, days: last.day - first.day, minDays: thresholds.minDays }
   }
 
   const latest = last
@@ -310,16 +313,17 @@ function determineRate(vehicle, readings, thresholds = readingThresholds(365)) {
       reading1: { day: origin, km: 0 },
       reading2: latest,
       notes,
+      rejected,
     }
   }
 
   const contract = contractAnnual(vehicle)
   if (contract.annual > 0) {
-    return { method: 'contract', rate: contract.annual / 365, reading1: first || null, reading2: last && last !== first ? last : null, notes }
+    return { method: 'contract', rate: contract.annual / 365, reading1: first || null, reading2: last && last !== first ? last : null, notes, rejected }
   }
 
   notes.push(NOTES.noData)
-  return { method: 'none', rate: 0, reading1: first || null, reading2: null, notes }
+  return { method: 'none', rate: 0, reading1: first || null, reading2: null, notes, rejected }
 }
 
 // Contractueel jaarkilometrage; een waarde boven de grens is het totaal over de looptijd.
@@ -398,6 +402,7 @@ export function calculateMileage({ startRows, endRows, periodStart, periodEnd, f
       reading1: rate.reading1,
       reading2: rate.reading2,
       readingDays: rate.reading1 && rate.reading2 ? rate.reading2.day - rate.reading1.day : null,
+      rejectedReadings: rate.rejected ?? null,
       method: rate.method,
       kmPerDay: rate.rate,
       km,

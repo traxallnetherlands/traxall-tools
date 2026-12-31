@@ -48,7 +48,9 @@ const I18N = {
     notes: {
       decreased: 'Km-stand eind lager dan begin',
       unchanged: 'Km-stand niet gewijzigd',
-      shortInterval: 'Km-standen begin en eind te dicht bij elkaar: berekend met km-stand sinds 1e toelating',
+      shortInterval: (r) => r
+        ? `Km-standen ${dmy(r.first.day)} en ${dmy(r.last.day)} liggen ${r.days} dagen uit elkaar (minimaal ${r.minDays} nodig): berekend met km-stand sinds 1e toelating`
+        : 'Km-standen begin en eind te dicht bij elkaar: berekend met km-stand sinds 1e toelating',
       unstable: 'Controleren: km-standen kort na elkaar en tempo wijkt sterk af van gemiddelde sinds 1e toelating',
       noData: 'Geen km-standen en geen jaarkilometrage',
       missingInEnd: 'Niet meer in eind-overzicht',
@@ -185,7 +187,9 @@ const I18N = {
     notes: {
       decreased: 'End reading lower than start reading',
       unchanged: 'Odometer reading unchanged',
-      shortInterval: 'Start and end readings too close together: calculated from the reading since first registration',
+      shortInterval: (r) => r
+        ? `Readings ${dmy(r.first.day)} and ${dmy(r.last.day)} are ${r.days} days apart (at least ${r.minDays} needed): calculated from the reading since first registration`
+        : 'Start and end readings too close together: calculated from the reading since first registration',
       unstable: 'Check: readings close together and rate differs strongly from the average since first registration',
       noData: 'No readings and no annual mileage',
       missingInEnd: 'No longer in end overview',
@@ -303,7 +307,12 @@ const I18N = {
 const t = () => I18N[state.lang]
 const fmt = (digits = 0) => new Intl.NumberFormat(t().locale, { minimumFractionDigits: digits, maximumFractionDigits: digits })
 const statusText = (status) => t().statuses[status] || status || ''
-const notesText = (notes) => notes.map((note) => t().notes[note] || note).join('; ')
+const dmy = (day) => dayToIso(day).split('-').reverse().join('-')
+const notesText = (row) => row.notes.map((note) => {
+  const text = t().notes[note]
+  if (typeof text === 'function') return text(row.rejectedReadings)
+  return text || note
+}).join('; ')
 const categoryText = (key) => t().categories[key]
 const methodText = (key) => t().methods[key]
 const tolerance = () => {
@@ -356,7 +365,7 @@ function tableColumns() {
     [c.deviationPct, deviationHtml, 'num', true],
     [c.deviationClass, deviationText],
     [c.co2Tonnes, (row) => fmt(2).format(row.co2Tonnes), 'num'],
-    [c.notes, (row) => notesText(row.notes), 'note'],
+    [c.notes, (row) => notesText(row), 'note'],
   ]
 }
 
@@ -550,7 +559,7 @@ function renderResults() {
   const filter = $('deviationFilter').value || 'all'
   const filtered = filter === 'all' ? state.results : state.results.filter((row) => deviationClass(row, tolerance()) === filter)
   const rows = query
-    ? filtered.filter((row) => [row.plate, row.displayPlate, row.entity, row.costCenter, row.supplier, notesText(row.notes), methodText(row.method), categoryText(row.category), row.fuelType]
+    ? filtered.filter((row) => [row.plate, row.displayPlate, row.entity, row.costCenter, row.supplier, notesText(row), methodText(row.method), categoryText(row.category), row.fuelType]
       .some((value) => String(value).toLowerCase().includes(query)))
     : filtered
   $('resultsBody').innerHTML = rows.map((row) => `<tr>${columns.map(([, value, className, isHtml]) => {
@@ -675,7 +684,7 @@ function buildDataSheet(workbook) {
       method: methodText(row.method),
       statusStart: statusText(row.statusStart),
       statusEnd: statusText(row.statusEnd),
-      notes: notesText(row.notes),
+      notes: notesText(row),
       reading1Day: row.reading1?.day ?? null,
       reading1Km: row.reading1?.km ?? null,
       reading2Day: row.reading2?.day ?? null,

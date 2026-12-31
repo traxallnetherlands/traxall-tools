@@ -201,6 +201,11 @@ test('only trusts odometer readings that are far enough apart', () => {
   const byPlate = Object.fromEntries(results.map((row) => [row.plate, row]))
   assert.equal(byPlate.SH0RT1.method, 'lifetime')
   assert.ok(byPlate.SH0RT1.notes.includes('shortInterval'))
+  assert.deepEqual(
+    { first: dayToIso(byPlate.SH0RT1.rejectedReadings.first.day), last: dayToIso(byPlate.SH0RT1.rejectedReadings.last.day), days: byPlate.SH0RT1.rejectedReadings.days, minDays: byPlate.SH0RT1.rejectedReadings.minDays },
+    { first: '2026-11-01', last: '2026-12-01', days: 30, minDays: 90 },
+  )
+  assert.equal(byPlate.STE4DY.rejectedReadings, null)
   assert.equal(byPlate.UNST4B.method, 'readings')
   assert.equal(byPlate.UNST4B.readingDays, 120)
   assert.ok(byPlate.UNST4B.notes.includes('unstable'))
