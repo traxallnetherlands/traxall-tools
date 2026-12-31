@@ -49,8 +49,8 @@ const I18N = {
       decreased: 'Km-stand eind lager dan begin',
       unchanged: 'Km-stand niet gewijzigd',
       shortInterval: (r) => r
-        ? `Km-standen liggen ${r.days} dagen uit elkaar (minimaal ${r.minDays} nodig): km per dag = km-stand 2 ÷ dagen sinds 1e toelating`
-        : 'Km-standen te dicht bij elkaar: km per dag = km-stand 2 ÷ dagen sinds 1e toelating',
+        ? `Km-standen liggen ${r.days} dagen uit elkaar (minimaal ${r.minDays} nodig), dagen sinds 1e toelating gebruikt`
+        : 'Km-standen te dicht bij elkaar, dagen sinds 1e toelating gebruikt',
       unstable: 'Controleren: km-standen kort na elkaar en tempo wijkt sterk af van gemiddelde sinds 1e toelating',
       noData: 'Geen km-standen en geen jaarkilometrage',
       missingInEnd: 'Niet meer in eind-overzicht',
@@ -187,8 +187,8 @@ const I18N = {
       decreased: 'End reading lower than start reading',
       unchanged: 'Odometer reading unchanged',
       shortInterval: (r) => r
-        ? `Readings are ${r.days} days apart (at least ${r.minDays} needed): km per day = reading 2 ÷ days since first registration`
-        : 'Readings too close together: km per day = reading 2 ÷ days since first registration',
+        ? `Readings are ${r.days} days apart (at least ${r.minDays} needed), days since first registration used`
+        : 'Readings too close together, days since first registration used',
       unstable: 'Check: readings close together and rate differs strongly from the average since first registration',
       noData: 'No readings and no annual mileage',
       missingInEnd: 'No longer in end overview',
