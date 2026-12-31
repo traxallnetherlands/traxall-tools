@@ -4,11 +4,25 @@
 
 const DAY = 86400000
 
-// Twee km-standen worden pas gebruikt als ze minimaal 90 dagen uit elkaar liggen; tot 180 dagen
-// controleren we of het tempo niet sterk afwijkt van het gemiddelde sinds 1e toelating.
+// Twee km-standen worden pas gebruikt als ze minimaal een kwart van de periode uit elkaar liggen
+// (tussen 30 en 90 dagen). Liggen ze minder dan de helft van de periode uit elkaar (tussen 45 en
+// 180 dagen), dan controleren we of het tempo niet sterk afwijkt van het gemiddelde sinds 1e
+// toelating. Bij een jaar is dat 90 en 180 dagen, bij een kwartaal 30 en 46 dagen.
 export const MIN_READING_DAYS = 90
 export const STABLE_READING_DAYS = 180
+export const MIN_READING_DAYS_FLOOR = 30
+export const STABLE_READING_DAYS_FLOOR = 45
 export const MIN_LIFETIME_DAYS = 30
+
+const clamp = (value, low, high) => Math.min(high, Math.max(low, value))
+
+export function readingThresholds(periodDays) {
+  const days = Number.isFinite(periodDays) && periodDays > 0 ? periodDays : 365
+  return {
+    minDays: clamp(Math.round(days / 4), MIN_READING_DAYS_FLOOR, MIN_READING_DAYS),
+    stableDays: clamp(Math.round(days / 2), STABLE_READING_DAYS_FLOOR, STABLE_READING_DAYS),
+  }
+}
 export const MIN_VALID_MILEAGE = 100
 export const MAX_PLAUSIBLE_KM_PER_DAY = 250
 export const MIN_ACTIVE_KM_PER_DAY = 3
@@ -261,17 +275,21 @@ function activeWindow(vehicle, periodStart, periodEnd, missingInEnd) {
   return { from, to, days: to - from + 1, start, end, missingInEnd }
 }
 
-function determineRate(vehicle, readings) {
-  const sorted = readings.filter(Boolean).sort((a, b) => a.day - b.day)
+function determineRate(vehicle, readings, thresholds = readingThresholds(365)) {
+  // Dezelfde stand in beide overzichten (geen nieuwe km-stand doorgegeven) telt als één stand.
+  const sorted = readings
+    .filter(Boolean)
+    .sort((a, b) => a.day - b.day)
+    .filter((reading, index, list) => index === 0 || reading.day !== list[index - 1].day || reading.km !== list[index - 1].km)
   const first = sorted[0]
   const last = sorted[sorted.length - 1]
   const notes = []
 
   const origin = vehicle.registrationDate ?? vehicle.startDate
-  if (first && last && last.day - first.day >= MIN_READING_DAYS) {
+  if (first && last && last.day - first.day >= thresholds.minDays) {
     if (last.km > first.km) {
       const rate = (last.km - first.km) / (last.day - first.day)
-      if (last.day - first.day < STABLE_READING_DAYS && origin !== null && last.day - origin >= MIN_LIFETIME_DAYS) {
+      if (last.day - first.day < thresholds.stableDays && origin !== null && last.day - origin >= MIN_LIFETIME_DAYS) {
         const lifetime = last.km / (last.day - origin)
         if (lifetime > 0 && (rate / lifetime > 2 || rate / lifetime < 0.5)) notes.push(NOTES.unstable)
       }
@@ -331,6 +349,7 @@ export function deviationClass(row, tolerance = DEFAULT_TOLERANCE) {
  * @param {string[]} [options.financing] financieringsvormen die meetellen
  */
 export function calculateMileage({ startRows, endRows, periodStart, periodEnd, financing = DEFAULT_FINANCING }) {
+  const thresholds = readingThresholds(periodEnd - periodStart + 1)
   if (periodStart === null || periodEnd === null || periodEnd < periodStart) {
     throw new Error('Kies een geldige periode.')
   }
@@ -351,7 +370,7 @@ export function calculateMileage({ startRows, endRows, periodStart, periodEnd, f
     const window = activeWindow(vehicle, periodStart, periodEnd, !after)
     if (window.days <= 0) continue
 
-    const rate = determineRate(vehicle, [before?.reading, after?.reading])
+    const rate = determineRate(vehicle, [before?.reading, after?.reading], thresholds)
     const notes = [...rate.notes]
     const contract = contractAnnual(vehicle)
     if (contract.converted) notes.push(NOTES.contractTotal)

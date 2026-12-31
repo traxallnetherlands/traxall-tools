@@ -7,6 +7,7 @@ import {
   DEFAULT_TOLERANCE,
   dayToDate,
   dayToIso,
+  readingThresholds,
   deviationClass,
   financingMethods,
   summarize,
@@ -213,4 +214,27 @@ test('uses a default deviation tolerance of 15%', () => {
   assert.equal(deviationClass(row), 'within')
   assert.equal(deviationClass(row, 0.1), 'over')
   assert.equal(deviationClass({ deviationPct: -0.2, deviationKm: -2000 }), 'under')
+})
+
+test('scales the odometer reading thresholds with the period length', () => {
+  assert.deepEqual(readingThresholds(365), { minDays: 90, stableDays: 180 })
+  assert.deepEqual(readingThresholds(181), { minDays: 45, stableDays: 91 })
+  assert.deepEqual(readingThresholds(92), { minDays: 30, stableDays: 46 })
+  assert.deepEqual(readingThresholds(31), { minDays: 30, stableDays: 45 })
+})
+
+test('accepts readings about a quarter apart for a quarterly report', () => {
+  const quarterStart = toDay('2026-10-01')
+  const quarterEnd = toDay('2026-12-31')
+  const base = { 'Registration Date': '2024-01-01', 'Start Date': '2024-01-01' }
+  const startRows = [fleetRow({ ...base, 'Date of Last Mileage': '2026-09-30', 'Vehicle Mileage': 40000 })]
+  // 62 dagen en ruim boven het gemiddelde: bij een jaar niet gebruikt, bij een kwartaal wel en zonder controle
+  const endRows = [fleetRow({ ...base, 'Date of Last Mileage': '2026-12-01', 'Vehicle Mileage': 48000 })]
+  const [row] = calculateMileage({ startRows, endRows, periodStart: quarterStart, periodEnd: quarterEnd })
+  assert.equal(row.method, 'readings')
+  assert.equal(row.readingDays, 62)
+  assert.deepEqual(row.notes, [])
+  const [yearRow] = calculateMileage({ startRows, endRows, periodStart, periodEnd })
+  assert.equal(yearRow.method, 'lifetime')
+  assert.ok(yearRow.notes.includes('shortInterval'))
 })
