@@ -28,6 +28,7 @@ Other RDW requests are reused when their request parameters match.
 - BTW-correctie
 - Contractwijziging Matrixcontrole
 - Update kilometerstanden
+- Gereden kilometers
 - Handleidingen
 
 The original tool pages are kept under `public/tools/` so their existing

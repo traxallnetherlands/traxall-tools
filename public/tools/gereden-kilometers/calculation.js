@@ -1,0 +1,455 @@
+// Rekenlogica voor de rapportage gereden kilometers.
+// Vergelijkt twee Full Fleetoverviews (begin en einde van een periode) en schat per
+// voertuig de gereden kilometers binnen de periode.
+
+const DAY = 86400000
+
+// Twee km-standen worden pas gebruikt als ze minimaal 90 dagen uit elkaar liggen; tot 180 dagen
+// controleren we of het tempo niet sterk afwijkt van het gemiddelde sinds 1e toelating.
+export const MIN_READING_DAYS = 90
+export const STABLE_READING_DAYS = 180
+export const MIN_LIFETIME_DAYS = 30
+export const MIN_VALID_MILEAGE = 100
+export const MAX_PLAUSIBLE_KM_PER_DAY = 250
+export const MIN_ACTIVE_KM_PER_DAY = 3
+// Een hoger 'jaarkilometrage' is in de praktijk het totaal over de looptijd.
+export const MAX_ANNUAL_CONTRACT_MILEAGE = 100000
+
+export const METHODS = {
+  readings: 'Twee km-standen',
+  lifetime: 'Km-stand sinds 1e toelating',
+  contract: 'Contractueel jaarkilometrage',
+  none: 'Geen gegevens',
+}
+
+export const CATEGORIES = [
+  { key: 'electric', label: 'Elektrisch', template: 'Lease electric vehicles ' },
+  { key: 'hybrid', label: 'Hybride (benzine)', template: 'Lease petrol hybrid vehicles' },
+  { key: 'phev', label: 'Plug-in hybride', template: 'Lease plug-in-hybrid vehicles' },
+  { key: 'combustion', label: 'Verbranding', template: 'Lease combustion vehicles' },
+  { key: 'unknown', label: 'Onbekend', template: 'Lease unknown vehicules' },
+]
+
+export const DEFAULT_FINANCING = ['OL', 'OL LEG']
+
+// Alleen deze statussen tellen mee; overige statussen zijn bestellingen of annuleringen.
+export const ALLOWED_STATUSES = ['Actief', 'Inactief', 'Inleverproces bezig']
+
+export function isAllowedStatus(status) {
+  const value = String(status ?? '').trim().toLowerCase()
+  return ALLOWED_STATUSES.some((allowed) => allowed.toLowerCase() === value)
+}
+
+// Opmerkingen worden als code opgeslagen en in de gekozen taal getoond.
+export const NOTES = {
+  decreased: 'decreased',
+  unchanged: 'unchanged',
+  shortInterval: 'shortInterval',
+  unstable: 'unstable',
+  noData: 'noData',
+  missingInEnd: 'missingInEnd',
+  newInEnd: 'newInEnd',
+  implausible: 'implausible',
+  low: 'low',
+  contractTotal: 'contractTotal',
+}
+export const WARNING_NOTES = [NOTES.unstable, NOTES.decreased, NOTES.implausible, NOTES.low, NOTES.noData, NOTES.contractTotal]
+
+const COLUMNS = {
+  plate: ['License Plate', 'Kenteken'],
+  client: ['client', 'Client'],
+  entityCode: ['Code Entiteit'],
+  entity: ['Entiteit', 'Entity'],
+  costCenterCode: ['Code Kostenplaats'],
+  costCenter: ['Kostenplaats', 'Cost Center'],
+  driverFirstName: ['Driver First Name'],
+  driverName: ['Driver Name'],
+  brand: ['Brand'],
+  model: ['Model'],
+  powertrain: ['Powertrain'],
+  fuelType: ['Fuel Type'],
+  co2: ['CO2 Emission'],
+  financing: ['Financing Method'],
+  supplier: ['Supplier'],
+  contractNumber: ['Contract Number'],
+  contractType: ['Contract Type'],
+  startDate: ['Start Date'],
+  endDate: ['End Date'],
+  entryDate: ['Entry Date'],
+  contractMileage: ['Contract Mileage'],
+  contractDuration: ['Contract Duration'],
+  status: ['Status'],
+  statusSince: ['Status since'],
+  mileageDate: ['Date of Last Mileage'],
+  mileage: ['Vehicle Mileage'],
+  exitDate: ['Vehicle Exit Date'],
+  registrationDate: ['Registration Date'],
+}
+
+function pick(row, keys) {
+  for (const key of keys) {
+    const value = row?.[key]
+    if (value !== undefined && value !== null && String(value).trim() !== '') return value
+  }
+  return ''
+}
+
+export function normalizePlate(value) {
+  return String(value ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+}
+
+function toNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null
+  const text = String(value ?? '').trim()
+  if (!text) return null
+  const normalized = /,\d{1,2}$/.test(text) ? text.replace(/\./g, '').replace(',', '.') : text.replace(/,/g, '')
+  const number = Number(normalized)
+  return Number.isFinite(number) ? number : null
+}
+
+// Zet een datumwaarde om naar een dagnummer (dagen sinds 1-1-1970, zonder tijdzone).
+export function toDay(value) {
+  if (value === null || value === undefined || value === '') return null
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return null
+    return Math.round(Date.UTC(value.getFullYear(), value.getMonth(), value.getDate()) / DAY)
+  }
+  if (typeof value === 'number') {
+    if (value < 1) return null
+    return Math.floor(value) - 25569
+  }
+  const text = String(value).trim()
+  let match = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/)
+  if (match) return Math.round(Date.UTC(+match[1], +match[2] - 1, +match[3]) / DAY)
+  match = text.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/)
+  if (match) return Math.round(Date.UTC(+match[3], +match[2] - 1, +match[1]) / DAY)
+  return null
+}
+
+// Datum voor Excel: middernacht UTC, zodat Excel een hele dag zonder tijd opslaat.
+export function dayToDate(day) {
+  if (day === null || day === undefined) return null
+  return new Date(day * DAY)
+}
+
+export function dayToIso(day) {
+  if (day === null || day === undefined) return ''
+  return new Date(day * DAY).toISOString().slice(0, 10)
+}
+
+export function formatDay(day) {
+  if (day === null || day === undefined) return ''
+  const date = new Date(day * DAY)
+  return `${date.getUTCDate()}-${date.getUTCMonth() + 1}-${date.getUTCFullYear()}`
+}
+
+// Haalt de exportdatum uit een bestandsnaam zoals "Full Fleetoverview (intern)_20251231_130902.xlsx".
+export function dayFromFileName(name) {
+  const match = String(name ?? '').match(/(?:^|[^0-9])(20\d{2})(\d{2})(\d{2})(?:[^0-9]|$)/)
+  if (!match) return null
+  const day = Math.round(Date.UTC(+match[1], +match[2] - 1, +match[3]) / DAY)
+  return Number.isFinite(day) ? day : null
+}
+
+export function categorize(powertrain, fuelType) {
+  const train = String(powertrain ?? '').trim().toUpperCase()
+  const fuel = String(fuelType ?? '').trim().toUpperCase()
+  if (train === 'BEV' || train === 'FCEV' || (!train && fuel === 'ELECTRIC')) return 'electric'
+  if (train === 'PHEV' || (!train && fuel === 'ELECTRIC PETROL')) return 'phev'
+  if (train === 'HEV' || train === 'MHEV') return 'hybrid'
+  if (train === 'ICE' || (!train && (fuel === 'PETROL' || fuel === 'DIESEL'))) return 'combustion'
+  return 'unknown'
+}
+
+function vehicleFromRow(row) {
+  const get = (key) => pick(row, COLUMNS[key])
+  const mileage = toNumber(get('mileage'))
+  const statusSince = toDay(get('statusSince'))
+  return {
+    plate: normalizePlate(get('plate')),
+    displayPlate: String(get('plate')).trim(),
+    client: String(get('client')).trim(),
+    entity: String(get('entity')).trim(),
+    entityCode: String(get('entityCode')).trim(),
+    costCenter: String(get('costCenter')).trim(),
+    costCenterCode: String(get('costCenterCode')).trim(),
+    driver: [get('driverFirstName'), get('driverName')].map((v) => String(v).trim()).filter(Boolean).join(' '),
+    brand: String(get('brand')).trim(),
+    model: String(get('model')).trim(),
+    powertrain: String(get('powertrain')).trim(),
+    fuelType: String(get('fuelType')).trim(),
+    co2: toNumber(get('co2')) ?? 0,
+    financing: String(get('financing')).trim(),
+    supplier: String(get('supplier')).trim(),
+    contractNumber: String(get('contractNumber')).trim(),
+    contractType: String(get('contractType')).trim(),
+    startDate: toDay(get('startDate')),
+    endDate: toDay(get('endDate')),
+    entryDate: toDay(get('entryDate')),
+    contractMileage: toNumber(get('contractMileage')) ?? 0,
+    contractDuration: toNumber(get('contractDuration')) ?? 0,
+    status: String(get('status')).trim(),
+    statusSince,
+    exitDate: toDay(get('exitDate')),
+    registrationDate: toDay(get('registrationDate')),
+    reading: mileage !== null && mileage > MIN_VALID_MILEAGE && toDay(get('mileageDate')) !== null
+      ? { day: toDay(get('mileageDate')), km: mileage }
+      : null,
+  }
+}
+
+function statusRank(status) {
+  if (/^actief$/i.test(status)) return 3
+  if (/inlever/i.test(status)) return 2
+  if (/inactief/i.test(status)) return 1
+  return 0
+}
+
+// Voegt dubbele regels van hetzelfde kenteken samen tot een voertuig.
+function indexFleet(rows) {
+  const vehicles = new Map()
+  for (const row of rows || []) {
+    const vehicle = vehicleFromRow(row)
+    if (!vehicle.plate) continue
+    const current = vehicles.get(vehicle.plate)
+    if (!current) {
+      vehicles.set(vehicle.plate, vehicle)
+      continue
+    }
+    const preferNew = statusRank(vehicle.status) > statusRank(current.status)
+      || (statusRank(vehicle.status) === statusRank(current.status) && (vehicle.startDate ?? -Infinity) > (current.startDate ?? -Infinity))
+    const base = preferNew ? vehicle : current
+    const other = preferNew ? current : vehicle
+    const readings = [base.reading, other.reading].filter(Boolean)
+    base.reading = readings.sort((a, b) => b.day - a.day || b.km - a.km)[0] || null
+    vehicles.set(vehicle.plate, base)
+  }
+  return vehicles
+}
+
+export function financingMethods(...fleets) {
+  const methods = new Set()
+  for (const rows of fleets) {
+    for (const row of rows || []) {
+      if (!normalizePlate(pick(row, COLUMNS.plate))) continue
+      if (!isAllowedStatus(pick(row, COLUMNS.status))) continue
+      methods.add(String(pick(row, COLUMNS.financing)).trim() || '(leeg)')
+    }
+  }
+  return [...methods].sort((a, b) => a.localeCompare(b, 'nl'))
+}
+
+// Bepaalt welk overzicht het begin- en welk het eindbestand is op basis van de nieuwste km-standdatum.
+export function latestMileageDay(rows) {
+  let latest = null
+  for (const row of rows || []) {
+    const day = toDay(pick(row, COLUMNS.mileageDate))
+    if (day !== null && (latest === null || day > latest)) latest = day
+  }
+  return latest
+}
+
+function activeWindow(vehicle, periodStart, periodEnd, missingInEnd) {
+  const start = vehicle.startDate ?? vehicle.entryDate ?? vehicle.registrationDate
+  let end = null
+  if (/inactief/i.test(vehicle.status)) end = vehicle.exitDate ?? vehicle.statusSince
+  else if (vehicle.exitDate !== null && vehicle.exitDate <= periodEnd) end = vehicle.exitDate
+  const from = Math.max(periodStart, start ?? periodStart)
+  const to = Math.min(periodEnd, end ?? periodEnd)
+  const notStarted = start === null && !vehicle.reading
+  if (notStarted || to < from) return { from, to, days: 0, start, end, missingInEnd }
+  return { from, to, days: to - from + 1, start, end, missingInEnd }
+}
+
+function determineRate(vehicle, readings) {
+  const sorted = readings.filter(Boolean).sort((a, b) => a.day - b.day)
+  const first = sorted[0]
+  const last = sorted[sorted.length - 1]
+  const notes = []
+
+  const origin = vehicle.registrationDate ?? vehicle.startDate
+  if (first && last && last.day - first.day >= MIN_READING_DAYS) {
+    if (last.km > first.km) {
+      const rate = (last.km - first.km) / (last.day - first.day)
+      if (last.day - first.day < STABLE_READING_DAYS && origin !== null && last.day - origin >= MIN_LIFETIME_DAYS) {
+        const lifetime = last.km / (last.day - origin)
+        if (lifetime > 0 && (rate / lifetime > 2 || rate / lifetime < 0.5)) notes.push(NOTES.unstable)
+      }
+      return { method: 'readings', rate, reading1: first, reading2: last, notes }
+    }
+    notes.push(last.km < first.km ? NOTES.decreased : NOTES.unchanged)
+  } else if (first && last && first !== last) {
+    notes.push(NOTES.shortInterval)
+  }
+
+  const latest = last
+  if (latest && origin !== null && latest.day - origin >= MIN_LIFETIME_DAYS) {
+    return {
+      method: 'lifetime',
+      rate: latest.km / (latest.day - origin),
+      reading1: { day: origin, km: 0 },
+      reading2: latest,
+      notes,
+    }
+  }
+
+  const contract = contractAnnual(vehicle)
+  if (contract.annual > 0) {
+    return { method: 'contract', rate: contract.annual / 365, reading1: first || null, reading2: last && last !== first ? last : null, notes }
+  }
+
+  notes.push(NOTES.noData)
+  return { method: 'none', rate: 0, reading1: first || null, reading2: null, notes }
+}
+
+// Contractueel jaarkilometrage; een waarde boven de grens is het totaal over de looptijd.
+export function contractAnnual(vehicle) {
+  const mileage = vehicle.contractMileage || 0
+  if (mileage > MAX_ANNUAL_CONTRACT_MILEAGE && vehicle.contractDuration > 0) {
+    return { annual: (mileage * 12) / vehicle.contractDuration, converted: true }
+  }
+  return { annual: mileage, converted: false }
+}
+
+export const DEFAULT_TOLERANCE = 0.15
+
+// Beoordeelt de afwijking ten opzichte van het contract: over, within, under of none.
+export function deviationClass(row, tolerance = DEFAULT_TOLERANCE) {
+  if (row.deviationPct === null || row.deviationPct === undefined) return 'none'
+  if (row.deviationPct > tolerance) return 'over'
+  if (row.deviationPct < -tolerance) return 'under'
+  return 'within'
+}
+
+/**
+ * Berekent de gereden kilometers per voertuig.
+ * @param {object} options
+ * @param {object[]} options.startRows  regels uit het Full Fleetoverview aan het begin van de periode
+ * @param {object[]} options.endRows    regels uit het Full Fleetoverview aan het einde van de periode
+ * @param {number} options.periodStart  dagnummer (zie toDay) van de eerste dag van de periode
+ * @param {number} options.periodEnd    dagnummer van de laatste dag van de periode (inclusief)
+ * @param {string[]} [options.financing] financieringsvormen die meetellen
+ */
+export function calculateMileage({ startRows, endRows, periodStart, periodEnd, financing = DEFAULT_FINANCING }) {
+  if (periodStart === null || periodEnd === null || periodEnd < periodStart) {
+    throw new Error('Kies een geldige periode.')
+  }
+  const startFleet = indexFleet(startRows)
+  const endFleet = indexFleet(endRows)
+  const included = new Set(financing)
+  const plates = new Set([...startFleet.keys(), ...endFleet.keys()])
+  const results = []
+
+  for (const plate of plates) {
+    const before = startFleet.get(plate) || null
+    const after = endFleet.get(plate) || null
+    const vehicle = [after, before].find((candidate) => candidate && isAllowedStatus(candidate.status))
+    if (!vehicle) continue
+    const financingKey = vehicle.financing || '(leeg)'
+    if (!included.has(financingKey)) continue
+
+    const window = activeWindow(vehicle, periodStart, periodEnd, !after)
+    if (window.days <= 0) continue
+
+    const rate = determineRate(vehicle, [before?.reading, after?.reading])
+    const notes = [...rate.notes]
+    const contract = contractAnnual(vehicle)
+    if (contract.converted) notes.push(NOTES.contractTotal)
+    if (!after) notes.push(NOTES.missingInEnd)
+    if (!before) notes.push(NOTES.newInEnd)
+    if (rate.rate > MAX_PLAUSIBLE_KM_PER_DAY) notes.push(NOTES.implausible)
+    if (rate.method !== 'none' && rate.rate < MIN_ACTIVE_KM_PER_DAY && /^actief$/i.test(vehicle.status) && window.days >= 90) notes.push(NOTES.low)
+
+    const km = rate.rate * window.days
+    const category = categorize(vehicle.powertrain, vehicle.fuelType)
+    const co2Tonnes = category === 'electric' ? 0 : (vehicle.co2 * km) / 1e6
+    // Vergelijking met het contract; niet zinvol als de km zelf op het contract zijn geschat.
+    const comparable = contract.annual > 0 && rate.method !== 'contract' && rate.method !== 'none'
+    const expectedKm = contract.annual > 0 ? (contract.annual / 365) * window.days : null
+
+    results.push({
+      ...vehicle,
+      category,
+      statusStart: before?.status || '',
+      statusEnd: after?.status || '',
+      activeFrom: window.from,
+      activeTo: window.to,
+      activeDays: window.days,
+      reading1: rate.reading1,
+      reading2: rate.reading2,
+      readingDays: rate.reading1 && rate.reading2 ? rate.reading2.day - rate.reading1.day : null,
+      method: rate.method,
+      kmPerDay: rate.rate,
+      km,
+      co2Tonnes,
+      contractAnnual: contract.annual,
+      expectedKm,
+      deviationKm: comparable ? km - expectedKm : null,
+      deviationPct: comparable && expectedKm > 0 ? km / expectedKm - 1 : null,
+      notes,
+    })
+  }
+
+  results.sort((a, b) => b.km - a.km || a.plate.localeCompare(b.plate))
+  return results
+}
+
+export function summarize(results, periodStart, periodEnd, tolerance = DEFAULT_TOLERANCE) {
+  const byCategory = CATEGORIES.map((category) => {
+    const rows = results.filter((row) => row.category === category.key)
+    return {
+      ...category,
+      vehicles: rows.length,
+      km: rows.reduce((sum, row) => sum + row.km, 0),
+      co2Tonnes: rows.reduce((sum, row) => sum + row.co2Tonnes, 0),
+    }
+  })
+  const group = (key) => {
+    const map = new Map()
+    for (const row of results) {
+      const name = row[key] || '(leeg)'
+      const entry = map.get(name) || { name, vehicles: 0, km: 0, co2Tonnes: 0 }
+      entry.vehicles += 1
+      entry.km += row.km
+      entry.co2Tonnes += row.co2Tonnes
+      map.set(name, entry)
+    }
+    return [...map.values()].sort((a, b) => b.km - a.km)
+  }
+  const totalKm = results.reduce((sum, row) => sum + row.km, 0)
+  const deviation = ['over', 'within', 'under', 'none'].map((key) => {
+    const rows = results.filter((row) => deviationClass(row, tolerance) === key)
+    const sum = (field) => rows.reduce((total, row) => total + (row[field] || 0), 0)
+    return { key, vehicles: rows.length, km: sum('km'), expectedKm: sum('expectedKm'), deviationKm: sum('deviationKm') }
+  })
+  const compared = deviation.filter((row) => row.key !== 'none')
+  const comparedKm = compared.reduce((total, row) => total + row.km, 0)
+  const comparedExpected = compared.reduce((total, row) => total + row.expectedKm, 0)
+  return {
+    tolerance,
+    deviation,
+    deviationTotal: {
+      vehicles: compared.reduce((total, row) => total + row.vehicles, 0),
+      km: comparedKm,
+      expectedKm: comparedExpected,
+      deviationKm: comparedKm - comparedExpected,
+      deviationPct: comparedExpected ? comparedKm / comparedExpected - 1 : 0,
+    },
+    periodStart,
+    periodEnd,
+    periodDays: periodEnd - periodStart + 1,
+    vehicles: results.length,
+    totalKm,
+    averageKm: results.length ? totalKm / results.length : 0,
+    co2Tonnes: results.reduce((sum, row) => sum + row.co2Tonnes, 0),
+    byCategory,
+    byFuel: group('fuelType'),
+    byMethod: Object.keys(METHODS).map((key) => {
+      const rows = results.filter((row) => row.method === key)
+      return { key, name: METHODS[key], vehicles: rows.length, km: rows.reduce((sum, row) => sum + row.km, 0) }
+    }),
+    byEntity: group('entity'),
+    bySupplier: group('supplier'),
+    warnings: results.filter((row) => row.notes.some((note) => WARNING_NOTES.includes(note))).length,
+  }
+}

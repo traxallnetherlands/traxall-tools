@@ -1,0 +1,216 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {
+  calculateMileage,
+  categorize,
+  dayFromFileName,
+  DEFAULT_TOLERANCE,
+  dayToDate,
+  dayToIso,
+  deviationClass,
+  financingMethods,
+  summarize,
+  toDay,
+} from '../public/tools/gereden-kilometers/calculation.js'
+
+const day = (iso) => toDay(iso)
+const periodStart = day('2026-01-01')
+const periodEnd = day('2026-12-31')
+
+function fleetRow(overrides) {
+  return {
+    'License Plate': 'AB123C',
+    'Financing Method': 'OL LEG',
+    Powertrain: 'BEV',
+    'Fuel Type': 'Electric',
+    'CO2 Emission': 0,
+    Status: 'Actief',
+    'Start Date': '2024-01-01',
+    'Registration Date': '2024-01-01',
+    'Contract Mileage': 36500,
+    ...overrides,
+  }
+}
+
+test('reads dates from strings, Excel serials and file names', () => {
+  assert.equal(dayToIso(toDay('2026-03-15')), '2026-03-15')
+  assert.equal(dayToIso(toDay('15-3-2026')), '2026-03-15')
+  assert.equal(dayToIso(toDay(46096)), '2026-03-15')
+  assert.equal(dayToIso(dayFromFileName('Full Fleetoverview (intern)_20251231_130902.xlsx')), '2025-12-31')
+  assert.equal(dayFromFileName('zonder datum.xlsx'), null)
+})
+
+test('maps powertrains to the report categories', () => {
+  assert.equal(categorize('BEV', 'Electric'), 'electric')
+  assert.equal(categorize('PHEV', 'Electric Petrol'), 'phev')
+  assert.equal(categorize('MHEV', 'Petrol'), 'hybrid')
+  assert.equal(categorize('ICE', 'Diesel'), 'combustion')
+  assert.equal(categorize('', ''), 'unknown')
+})
+
+test('uses the rate between two readings for a full year', () => {
+  const startRows = [fleetRow({ 'Date of Last Mileage': '2025-07-01', 'Vehicle Mileage': 20000 })]
+  const endRows = [fleetRow({ 'Date of Last Mileage': '2026-07-01', 'Vehicle Mileage': 56500 })]
+  const [row] = calculateMileage({ startRows, endRows, periodStart, periodEnd })
+  assert.equal(row.method, 'readings')
+  assert.equal(row.activeDays, 365)
+  assert.equal(Math.round(row.kmPerDay), 100)
+  assert.equal(Math.round(row.km), 36500)
+})
+
+test('counts only the active days of a vehicle that left during the period', () => {
+  const startRows = [fleetRow({ 'Date of Last Mileage': '2025-06-01', 'Vehicle Mileage': 10000 })]
+  const endRows = [fleetRow({
+    Status: 'Inactief',
+    'Vehicle Exit Date': '2026-01-31',
+    'Date of Last Mileage': '2026-01-31',
+    'Vehicle Mileage': 34400,
+  })]
+  const [row] = calculateMileage({ startRows, endRows, periodStart, periodEnd })
+  assert.equal(row.activeDays, 31)
+  assert.equal(Math.round(row.km), 3100)
+})
+
+test('falls back to the reading since first registration for new vehicles', () => {
+  const endRows = [fleetRow({
+    'Start Date': '2026-07-01',
+    'Registration Date': '2026-07-01',
+    'Date of Last Mileage': '2026-10-09',
+    'Vehicle Mileage': 5000,
+  })]
+  const [row] = calculateMileage({ startRows: [], endRows, periodStart, periodEnd })
+  assert.equal(row.method, 'lifetime')
+  assert.equal(row.activeDays, 184)
+  assert.equal(Math.round(row.km), 9200)
+  assert.ok(row.notes.includes('newInEnd'))
+})
+
+test('only handles vehicles with status Actief, Inactief or Inleverproces bezig', () => {
+  const endRows = [
+    fleetRow({ 'License Plate': 'AA111A', Status: 'Actief' }),
+    fleetRow({ 'License Plate': 'BB222B', Status: 'Inleverproces bezig' }),
+    fleetRow({ 'License Plate': 'CC333C', Status: 'Inactief', 'Vehicle Exit Date': '2026-06-30' }),
+    fleetRow({ 'License Plate': 'DD444D', Status: 'Order : Wacht op aflevering' }),
+    fleetRow({ 'License Plate': 'EE555E', Status: 'Annulering' }),
+    fleetRow({ 'License Plate': 'FF666F', Status: 'Vehicle selection in process', 'Financing Method': 'OL' }),
+  ]
+  const plates = calculateMileage({ startRows: [], endRows, periodStart, periodEnd }).map((row) => row.plate).sort()
+  assert.deepEqual(plates, ['AA111A', 'BB222B', 'CC333C'])
+  assert.deepEqual(financingMethods(endRows), ['OL LEG'])
+})
+
+test('falls back to the contract mileage without readings and ignores tiny readings', () => {
+  const endRows = [fleetRow({ 'Date of Last Mileage': '2026-12-01', 'Vehicle Mileage': 15 })]
+  const [row] = calculateMileage({ startRows: endRows, endRows, periodStart, periodEnd })
+  assert.equal(row.method, 'contract')
+  assert.equal(Math.round(row.km), 36500)
+})
+
+test('filters on financing method and merges duplicate plates', () => {
+  const endRows = [
+    fleetRow({ 'Date of Last Mileage': '2026-06-01', 'Vehicle Mileage': 0 }),
+    fleetRow({ 'Date of Last Mileage': '2026-06-01', 'Vehicle Mileage': 40000 }),
+    fleetRow({ 'License Plate': 'ZZ999Z', 'Financing Method': 'STR' }),
+    fleetRow({ 'License Plate': '', 'Financing Method': 'MOB' }),
+  ]
+  assert.deepEqual(financingMethods(endRows), ['OL LEG', 'STR'])
+  const results = calculateMileage({ startRows: [], endRows, periodStart, periodEnd })
+  assert.equal(results.length, 1)
+  assert.equal(results[0].reading2.km, 40000)
+})
+
+test('summarizes per category and calculates CO2 for combustion vehicles', () => {
+  const endRows = [
+    fleetRow({ 'Date of Last Mileage': '2026-06-01', 'Vehicle Mileage': 50000 }),
+    fleetRow({ 'License Plate': 'XY987Z', Powertrain: 'ICE', 'Fuel Type': 'Petrol', 'CO2 Emission': 120, 'Contract Mileage': 10000 }),
+  ]
+  const results = calculateMileage({ startRows: [], endRows, periodStart, periodEnd })
+  const summary = summarize(results, periodStart, periodEnd)
+  const combustion = summary.byCategory.find((row) => row.key === 'combustion')
+  assert.equal(summary.vehicles, 2)
+  assert.equal(combustion.vehicles, 1)
+  assert.equal(Math.round(combustion.km), 10000)
+  assert.equal(combustion.co2Tonnes.toFixed(2), '1.20')
+})
+
+test('treats a very high contract mileage as total over the term and flags outliers', () => {
+  const endRows = [
+    fleetRow({ 'License Plate': 'AA111A', 'Contract Mileage': 150000, 'Contract Duration': 60 }),
+    fleetRow({ 'License Plate': 'BB222B', 'Date of Last Mileage': '2026-06-30', 'Vehicle Mileage': 200000 }),
+    fleetRow({ 'License Plate': 'CC333C', 'Contract Mileage': 0 }),
+  ]
+  const startRows = [fleetRow({ 'License Plate': 'BB222B', 'Date of Last Mileage': '2025-12-31', 'Vehicle Mileage': 120000 })]
+  const results = calculateMileage({ startRows, endRows, periodStart, periodEnd })
+  const byPlate = Object.fromEntries(results.map((row) => [row.plate, row]))
+  assert.equal(Math.round(byPlate.AA111A.km), 30000)
+  assert.ok(byPlate.AA111A.notes.includes('contractTotal'))
+  assert.ok(byPlate.BB222B.notes.includes('implausible'))
+  assert.ok(byPlate.CC333C.notes.includes('noData'))
+  assert.equal(summarize(results, periodStart, periodEnd).warnings, 3)
+})
+
+test('compares kilometres driven with the contractual annual mileage', () => {
+  const startRows = [
+    fleetRow({ 'License Plate': 'AA111A', 'Contract Mileage': 30000, 'Date of Last Mileage': '2025-12-31', 'Vehicle Mileage': 10000 }),
+    fleetRow({ 'License Plate': 'BB222B', 'Contract Mileage': 30000, 'Date of Last Mileage': '2025-12-31', 'Vehicle Mileage': 10000 }),
+  ]
+  const endRows = [
+    fleetRow({ 'License Plate': 'AA111A', 'Contract Mileage': 30000, 'Date of Last Mileage': '2026-12-31', 'Vehicle Mileage': 46500 }),
+    fleetRow({ 'License Plate': 'BB222B', 'Contract Mileage': 30000, 'Date of Last Mileage': '2026-12-31', 'Vehicle Mileage': 41000 }),
+    fleetRow({ 'License Plate': 'CC333C', 'Contract Mileage': 20000 }),
+  ]
+  const results = calculateMileage({ startRows, endRows, periodStart, periodEnd })
+  const byPlate = Object.fromEntries(results.map((row) => [row.plate, row]))
+  assert.equal(Math.round(byPlate.AA111A.expectedKm), 30000)
+  assert.equal(Math.round(byPlate.AA111A.deviationPct * 100), 22)
+  assert.equal(deviationClass(byPlate.AA111A), 'over')
+  assert.equal(deviationClass(byPlate.BB222B), 'within')
+  assert.equal(deviationClass(byPlate.BB222B, 0.02), 'over')
+  assert.equal(byPlate.CC333C.deviationPct, null)
+  assert.equal(deviationClass(byPlate.CC333C), 'none')
+  const summary = summarize(results, periodStart, periodEnd)
+  assert.deepEqual(summary.deviation.map((row) => row.vehicles), [1, 1, 0, 1])
+  assert.equal(Math.round(summary.deviationTotal.expectedKm), 60000)
+})
+
+test('writes Excel dates as whole days without a time', () => {
+  const date = dayToDate(toDay('2026-03-25'))
+  assert.equal(date.toISOString(), '2026-03-25T00:00:00.000Z')
+  const serial = date.getTime() / 86400000 + 25569
+  assert.equal(serial, Math.floor(serial))
+  assert.equal(dayToDate(null), null)
+})
+
+test('only trusts odometer readings that are far enough apart', () => {
+  const base = { 'Registration Date': '2024-01-01', 'Start Date': '2024-01-01' }
+  const startRows = [
+    fleetRow({ ...base, 'License Plate': 'SH0RT1', 'Date of Last Mileage': '2026-11-01', 'Vehicle Mileage': 40000 }),
+    fleetRow({ ...base, 'License Plate': 'UNST4B', 'Date of Last Mileage': '2026-07-01', 'Vehicle Mileage': 40000 }),
+    fleetRow({ ...base, 'License Plate': 'STE4DY', 'Date of Last Mileage': '2026-07-01', 'Vehicle Mileage': 40000 }),
+  ]
+  const endRows = [
+    // 30 dagen: te kort, terugval op km-stand sinds 1e toelating
+    fleetRow({ ...base, 'License Plate': 'SH0RT1', 'Date of Last Mileage': '2026-12-01', 'Vehicle Mileage': 45000 }),
+    // 120 dagen, 125 km/dag terwijl gemiddeld ~53 km/dag: bruikbaar maar controleren
+    fleetRow({ ...base, 'License Plate': 'UNST4B', 'Date of Last Mileage': '2026-10-29', 'Vehicle Mileage': 55000 }),
+    // 120 dagen in lijn met het gemiddelde
+    fleetRow({ ...base, 'License Plate': 'STE4DY', 'Date of Last Mileage': '2026-10-29', 'Vehicle Mileage': 46000 }),
+  ]
+  const results = calculateMileage({ startRows, endRows, periodStart, periodEnd })
+  const byPlate = Object.fromEntries(results.map((row) => [row.plate, row]))
+  assert.equal(byPlate.SH0RT1.method, 'lifetime')
+  assert.ok(byPlate.SH0RT1.notes.includes('shortInterval'))
+  assert.equal(byPlate.UNST4B.method, 'readings')
+  assert.equal(byPlate.UNST4B.readingDays, 120)
+  assert.ok(byPlate.UNST4B.notes.includes('unstable'))
+  assert.equal(byPlate.STE4DY.method, 'readings')
+  assert.ok(!byPlate.STE4DY.notes.includes('unstable'))
+})
+
+test('uses a default deviation tolerance of 15%', () => {
+  assert.equal(DEFAULT_TOLERANCE, 0.15)
+  const row = { deviationPct: 0.12, deviationKm: 1200 }
+  assert.equal(deviationClass(row), 'within')
+  assert.equal(deviationClass(row, 0.1), 'over')
+  assert.equal(deviationClass({ deviationPct: -0.2, deviationKm: -2000 }), 'under')
+})

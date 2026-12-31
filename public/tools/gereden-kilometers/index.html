@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="nl">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gereden kilometers</title>
+    <link rel="stylesheet" href="./styles.css">
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <main class="tool-app">
+      <section class="panel">
+        <div class="panel-title">1. Full Fleetoverviews</div>
+        <div class="panel-body">
+          <div class="uploads">
+            <label class="upload" id="startBox" data-slot="start">
+              <b>Begin van de periode</b>
+              <small id="startInfo">Full Fleetoverview op of vlak voor de startdatum</small>
+              <input id="startFile" type="file" accept=".xlsx,.xls,.csv">
+              <span class="file-button">Selecteer of sleep bestand</span>
+            </label>
+            <label class="upload" id="endBox" data-slot="end">
+              <b>Einde van de periode</b>
+              <small id="endInfo">Full Fleetoverview op of vlak na de einddatum</small>
+              <input id="endFile" type="file" accept=".xlsx,.xls,.csv">
+              <span class="file-button">Selecteer of sleep bestand</span>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <div class="settings-row">
+        <section class="panel compact">
+          <div class="panel-title">2. Periode</div>
+          <div class="panel-body period-fields">
+            <label class="field"><span>Vanaf</span><input id="periodStart" type="date"></label>
+            <label class="field"><span>Tot en met</span><input id="periodEnd" type="date"></label>
+            <label class="field"><span>Tolerantie afwijking</span><select id="tolerance" class="tolerance-select"><option value="5">± 5%</option><option value="10">± 10%</option><option value="15" selected>± 15%</option><option value="20">± 20%</option><option value="25">± 25%</option></select></label>
+            <p class="hint" id="periodDays">Wordt voorgesteld op basis van de bestandsnamen.</p>
+          </div>
+        </section>
+
+        <section class="panel compact">
+          <div class="panel-title">3. Verwerking</div>
+          <div class="panel-body processing">
+            <div>
+              <span class="field-label">Financieringsvorm</span>
+              <div id="financingOptions" class="check-grid">
+                <span class="hint">Verschijnt na het uploaden.</span>
+              </div>
+              <p class="hint">Alleen kentekens met status Actief, Inactief of Inleverproces bezig.</p>
+            </div>
+            <div class="language-field">
+              <span class="field-label">Taal resultaat</span>
+              <div class="language-buttons">
+                <button type="button" class="flag-button selected" id="langNl" data-lang="nl" title="Nederlands"><img src="vlag-nl.png" alt="Nederlands"></button>
+                <button type="button" class="flag-button" id="langEn" data-lang="en" title="English"><img src="vlag-eng.png" alt="English"></button>
+              </div>
+            </div>
+            <div class="action-buttons">
+              <button id="processButton" class="primary" type="button" disabled>Verwerken</button>
+              <button id="clearButton" class="secondary" type="button">Wissen</button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+
+      <section id="summaryPanel" class="panel" hidden>
+        <div class="results-header">
+          <div class="panel-title plain" id="summaryTitle">4. Samenvatting</div>
+          <button id="exportButton" class="export" type="button" disabled>Excel export</button>
+        </div>
+        <div class="panel-body">
+          <div id="kpis" class="kpis"></div>
+          <div class="summary-grid">
+            <div class="summary-wide">
+              <h3 id="deviationTitle">Afwijking gereden km t.o.v. contract</h3>
+              <table class="summary-table" id="deviationTable"></table>
+            </div>
+            <div>
+              <h3 id="categoryTitle">Per aandrijving</h3>
+              <table class="summary-table" id="categoryTable"></table>
+            </div>
+            <div>
+              <h3 id="methodTitle">Per berekeningsmethode</h3>
+              <table class="summary-table" id="methodTable"></table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="resultsPanel" class="panel" hidden>
+        <div class="results-header">
+          <div class="panel-title plain" id="vehiclesTitle">5. Voertuigen</div>
+          <div class="filters">
+            <select id="deviationFilter" class="search select"></select>
+            <input id="search" class="search" type="search" placeholder="Zoek op kenteken, entiteit, opmerking…">
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr id="resultsHead"></tr></thead>
+            <tbody id="resultsBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+    </main>
+  </body>
+</html>

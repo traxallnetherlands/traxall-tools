@@ -12,6 +12,7 @@ import vatIcon from './assets/icon-btw-correctie.png'
 import matrixIcon from './assets/icon-contractwijziging-matrixcontrole.png'
 import mileageIcon from './assets/icon-update-kilometerstanden.png'
 import guidesIcon from './assets/icon-handleidingen.png'
+import drivenKmIcon from './assets/icon-gereden-kilometers.svg'
 import excelLogo from './assets/logo-excel.png'
 import alphabetLogo from './assets/Logo-Alphabet.png'
 import arvalLogo from './assets/Logo-Arval.webp'
@@ -38,6 +39,7 @@ const tools = [
   { id: 'contractwijziging-matrixcontrole', label: 'Contractwijziging Matrixcontrole', icon: matrixIcon },
   { id: 'factuurverwerking', label: 'Factuurverwerking', icon: invoiceProcessingIcon },
   { id: 'update-kilometerstanden', label: 'Update kilometerstanden', icon: mileageIcon },
+  { id: 'gereden-kilometers', label: 'Gereden kilometers', icon: drivenKmIcon },
 ]
 const guidesTool = { id: 'handleidingen', label: 'Handleidingen', icon: guidesIcon }
 const excelExportSelectors = {
@@ -49,6 +51,7 @@ const excelExportSelectors = {
   'aantallenvoorfacturen': ['#btn-process'],
   'btw-correctie': ['#export'],
   'update-kilometerstanden': ['#process'],
+  'gereden-kilometers': ['#exportButton'],
 }
 
 const rdwResponses = new Map()

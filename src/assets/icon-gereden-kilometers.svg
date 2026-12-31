@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title description">
+  <title id="title">Gereden kilometers</title>
+  <desc id="description">Een kilometerteller met een oranje wijzer boven een weg.</desc>
+  <circle cx="256" cy="256" r="248" fill="#F0F3F6"/>
+
+  <path d="M96 300a160 160 0 0 1 320 0" fill="#FFF" stroke="#09294A" stroke-width="18" stroke-linecap="round"/>
+  <path d="M132 300h26M354 300h26M256 158v26M163 207l18 18M349 207l-18 18"
+        fill="none" stroke="#09294A" stroke-linecap="round" stroke-width="14"/>
+  <path d="M256 300l70-78" fill="none" stroke="#FF8A00" stroke-linecap="round" stroke-width="18"/>
+  <circle cx="256" cy="300" r="22" fill="#FF8A00"/>
+
+  <rect x="186" y="336" width="140" height="48" rx="10" fill="#09294A"/>
+  <text x="256" y="370" fill="#FFF" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="700" text-anchor="middle">KM</text>
+
+  <path d="M150 440l40-44M362 440l-40-44" fill="none" stroke="#09294A" stroke-linecap="round" stroke-width="14"/>
+  <path d="M256 404v14M256 432v10" fill="none" stroke="#FF8A00" stroke-linecap="round" stroke-width="10"/>
+</svg>
