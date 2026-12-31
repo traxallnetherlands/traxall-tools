@@ -238,3 +238,14 @@ test('accepts readings about a quarter apart for a quarterly report', () => {
   assert.equal(yearRow.method, 'lifetime')
   assert.ok(yearRow.notes.includes('shortInterval'))
 })
+
+test('judges the reading interval on the active days of a vehicle returned early', () => {
+  const base = { 'Registration Date': '2023-06-15', 'Start Date': '2023-06-15' }
+  const startRows = [fleetRow({ ...base, 'Date of Last Mileage': '2025-12-29', 'Vehicle Mileage': 27954 })]
+  const endRows = [fleetRow({ ...base, Status: 'Inactief', 'Vehicle Exit Date': '2026-02-27', 'Date of Last Mileage': '2026-02-27', 'Vehicle Mileage': 30120 })]
+  const [row] = calculateMileage({ startRows, endRows, periodStart, periodEnd })
+  assert.equal(row.activeDays, 58)
+  assert.equal(row.method, 'readings')
+  assert.equal(row.readingDays, 60)
+  assert.ok(!row.notes.includes('shortInterval'))
+})

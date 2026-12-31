@@ -4,10 +4,12 @@
 
 const DAY = 86400000
 
-// Twee km-standen worden pas gebruikt als ze minimaal een kwart van de periode uit elkaar liggen
-// (tussen 30 en 90 dagen). Liggen ze minder dan de helft van de periode uit elkaar (tussen 45 en
+// Twee km-standen worden pas gebruikt als ze minimaal een kwart van de actieve dagen van het voertuig
+// in de periode uit elkaar liggen
+// (tussen 30 en 90 dagen). Liggen ze minder dan de helft daarvan uit elkaar (tussen 45 en
 // 180 dagen), dan controleren we of het tempo niet sterk afwijkt van het gemiddelde sinds 1e
-// toelating. Bij een jaar is dat 90 en 180 dagen, bij een kwartaal 30 en 46 dagen.
+// toelating. Bij een heel jaar actief is dat 90 en 180 dagen, bij een kwartaal 30 en 46 dagen. Een auto
+// die in februari is ingeleverd, wordt zo beoordeeld op zijn eigen korte periode.
 export const MIN_READING_DAYS = 90
 export const STABLE_READING_DAYS = 180
 export const MIN_READING_DAYS_FLOOR = 30
@@ -349,7 +351,6 @@ export function deviationClass(row, tolerance = DEFAULT_TOLERANCE) {
  * @param {string[]} [options.financing] financieringsvormen die meetellen
  */
 export function calculateMileage({ startRows, endRows, periodStart, periodEnd, financing = DEFAULT_FINANCING }) {
-  const thresholds = readingThresholds(periodEnd - periodStart + 1)
   if (periodStart === null || periodEnd === null || periodEnd < periodStart) {
     throw new Error('Kies een geldige periode.')
   }
@@ -370,7 +371,7 @@ export function calculateMileage({ startRows, endRows, periodStart, periodEnd, f
     const window = activeWindow(vehicle, periodStart, periodEnd, !after)
     if (window.days <= 0) continue
 
-    const rate = determineRate(vehicle, [before?.reading, after?.reading], thresholds)
+    const rate = determineRate(vehicle, [before?.reading, after?.reading], readingThresholds(window.days))
     const notes = [...rate.notes]
     const contract = contractAnnual(vehicle)
     if (contract.converted) notes.push(NOTES.contractTotal)
